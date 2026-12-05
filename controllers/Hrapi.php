@@ -2638,6 +2638,24 @@ class Hrapi extends CI_Controller {
 			'status' => isset($body['status']) ? $body['status'] : 1,
 		);
 
+		// Existing staff use gross salary as the input when the 32% allowance is selected.
+		// Keep other allowance configurations and new staff creation unchanged.
+		if ($id > 0 && isset($body['allowance_ids']) && is_array($body['allowance_ids'])) {
+			$selected_ids = array_values(array_unique(array_filter(array_map('intval', $body['allowance_ids']))));
+			if ($selected_ids) {
+				$selected_allowances = $this->db->where_in('id', $selected_ids)->get('allownces')->result_array();
+				foreach ($selected_allowances as $allowance) {
+					if ((float)$allowance['percent'] === 32.0) {
+						if (!isset($body['gross_salary']) || !is_numeric($body['gross_salary']) || (float)$body['gross_salary'] < 0) {
+							$this->_json(array('success' => false, 'message' => 'A valid gross salary is required'), 422);
+						}
+						$fields['salary'] = round((float)$body['gross_salary'] * 0.68, 2);
+						break;
+					}
+				}
+			}
+		}
+
 		if ($id === 0) {
 			$cnic = isset($body['cnic']) ? $body['cnic'] : '';
 			if (trim((string)$cnic) !== '') {
