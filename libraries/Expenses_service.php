@@ -94,6 +94,7 @@ class Expenses_service {
             'permissions' => $this->permissions($user),
             'campuses' => $list_campuses,
             'add_campuses' => $add_campuses,
+            'courses' => $this->ci->db->select('course_id, course_name, campus_ids')->order_by('course_name', 'ASC')->get('courses')->result_array(),
             'legacy_root' => rtrim(base_url(), '/'),
         );
     }
@@ -205,6 +206,8 @@ class Expenses_service {
             'expense_id' => (int) $expense['expense_id'],
             'campus_id' => (int) $expense['campus_id'],
             'campus_name' => $expense['campus_name'],
+            'course_id' => !empty($expense['course_id']) ? (int) $expense['course_id'] : null,
+            'course_name' => isset($expense['course_name']) ? $expense['course_name'] : null,
             'expense_category_id' => $cat_id,
             'category_label' => $category_label,
             'title' => $expense['title'],
@@ -236,13 +239,16 @@ class Expenses_service {
         $from_date = !empty($filters['from_date']) ? $filters['from_date'] : date('Y-m-d');
         $to_date = !empty($filters['to_date']) ? $filters['to_date'] : date('Y-m-d');
         $campus_id = isset($filters['campus_id']) ? (int) $filters['campus_id'] : 0;
+        $course_id = isset($filters['course_id']) ? (int) $filters['course_id'] : 0;
         $setype = $this->normalize_setype(isset($filters['setype']) ? $filters['setype'] : '');
 
-        $this->ci->db->select('expenses.*, expense_category.name as category_name, campuses.campus_name');
+        $this->ci->db->select('expenses.*, expense_category.name as category_name, campuses.campus_name, courses.course_name');
         $this->ci->db->from('expenses');
         $this->ci->db->join('expense_category', 'expense_category.expense_category_id = expenses.expense_category_id', 'left');
         $this->ci->db->join('campuses', 'campuses.campus_id = expenses.campus_id', 'left');
+        $this->ci->db->join('courses', 'courses.course_id = expenses.course_id', 'left');
         $this->ci->db->where(array('expenses.date >=' => $from_date, 'expenses.date <=' => $to_date));
+        if ($course_id > 0) $this->ci->db->where('expenses.course_id', $course_id);
 
         if ($setype !== '') {
             $this->ci->db->where('expenses.approved_status', $setype);
@@ -281,6 +287,7 @@ class Expenses_service {
         $this->ci->db->select_sum('amount');
         $this->ci->db->from('expenses');
         $this->ci->db->where(array('date >=' => $from_date, 'date <=' => $to_date));
+        if ($course_id > 0) $this->ci->db->where('course_id', $course_id);
         if (!$is_admin && empty($acc['expense_view_user'])) {
             $this->ci->db->where('add_by_id', (int) $user['user_id']);
         }
@@ -504,6 +511,7 @@ class Expenses_service {
         return array(
             'permissions' => $full['permissions'],
             'add_campuses' => $full['add_campuses'],
+            'courses' => $full['courses'],
             'categories' => $normalized,
             'petty_cash' => $pettycash,
             'council_payments' => $council_payments,
@@ -618,6 +626,7 @@ class Expenses_service {
         $contractor = $this->ci->db->get_where('contractors', array('contractor_id' => $student['contractor_id']))->row();
         return array(
             'student_id' => (int) $student['student_id'],
+            'course_id' => isset($student['course_id']) ? (int) $student['course_id'] : 0,
             'class_name' => isset($student['name']) ? $student['name'] : '',
             'student_name' => trim($student['first_name'] . ' ' . $student['last_name']),
             'contractor' => $contractor ? $contractor->name : '',
@@ -716,6 +725,17 @@ class Expenses_service {
         return $out;
     }
 
+    private function valid_expense_course($course_id, $campus_id)
+    {
+        $course_id = (int) $course_id;
+        $campus_id = (int) $campus_id;
+        if ($course_id <= 0 || $campus_id <= 0) return false;
+        $course = $this->ci->db->get_where('courses', array('course_id' => $course_id))->row_array();
+        if (!$course) return false;
+        $campus_ids = array_map('trim', explode(',', (string) $course['campus_ids']));
+        return in_array((string) $campus_id, $campus_ids, true);
+    }
+
     public function insert_expense($user, $data, $image = '')
     {
         $p = $this->permissions($user);
@@ -726,11 +746,22 @@ class Expenses_service {
         if (empty($data['campus_id']) || empty($data['expense_category_id']) || !is_array($data['expense_category_id'])) {
             return array('success' => false, 'message' => 'Campus and expense category are required');
         }
+        if (empty($data['course_id']) || !$this->valid_expense_course($data['course_id'], $data['campus_id'])) {
+            return array('success' => false, 'message' => 'Select a course offered at the selected campus');
+        }
+        $data['course_id'] = (int) $data['course_id'];
 
         $leaf = (int) $data['expense_category_id'][count($data['expense_category_id']) - 1];
         if ($leaf === 13) {
             if (empty($data['student_ids'])) {
                 return array('success' => false, 'message' => 'Select at least one student for council fee');
+            }
+            $student_ids = array_filter(array_map('intval', explode(',', (string) $data['student_ids'])));
+            foreach ($student_ids as $student_id) {
+                $student = $this->ci->db->get_where('students', array('student_id' => $student_id))->row_array();
+                if (!$student || (int) $student['course_id'] !== $data['course_id']) {
+                    return array('success' => false, 'message' => 'All selected students must belong to the selected course');
+                }
             }
             if (empty($data['payment_type'])) {
                 return array('success' => false, 'message' => 'Payment type is required');
@@ -814,6 +845,7 @@ class Expenses_service {
             'category_chain' => $this->category_chain($exp['expense_category_id']),
             'categories' => $categories,
             'campuses' => $full['add_campuses'],
+            'courses' => $full['courses'],
         );
     }
 
@@ -836,6 +868,13 @@ class Expenses_service {
 
         if (empty($data['campus_id']) || empty($data['expense_category_id']) || !is_array($data['expense_category_id'])) {
             return array('success' => false, 'message' => 'Campus and expense category are required');
+        }
+
+        $course_id = isset($data['course_id']) ? (int) $data['course_id'] : (int) (isset($exp['course_id']) ? $exp['course_id'] : 0);
+        $old_course_id = isset($exp['course_id']) ? (int) $exp['course_id'] : 0;
+        $course_changed = $course_id !== $old_course_id || (int) $data['campus_id'] !== (int) $exp['campus_id'];
+        if ($course_changed && $course_id > 0 && !$this->valid_expense_course($course_id, $data['campus_id'])) {
+            return array('success' => false, 'message' => 'The expense course is not offered at the selected campus');
         }
 
         $data['last_edit'] = $this->user_display_name($user);
@@ -878,6 +917,7 @@ class Expenses_service {
     {
         return array(
             'campuses' => $this->report_campuses($user),
+            'courses' => $this->ci->db->select('course_id, course_name, campus_ids')->order_by('course_name', 'ASC')->get('courses')->result_array(),
             'leaf_categories' => $this->ci->db->get_where('expense_category', array('has_sub' => 0))->result_array(),
             'head_categories' => $this->ci->db->order_by('name', 'ASC')->get_where('expense_category', 'sub_of IS NULL', null, false)->result_array(),
             'all_campuses' => $this->ci->db->order_by('campus_name', 'ASC')->get_where('campuses', array('status' => 1))->result_array(),
@@ -885,7 +925,7 @@ class Expenses_service {
         );
     }
 
-    public function advertising_expenses($user, $from_date, $to_date)
+    public function advertising_expenses($user, $from_date, $to_date, $course_id = 0)
     {
         if (!$user || $user['role'] !== 'Admin') {
             return array('success' => false, 'message' => 'Admin access required');
@@ -904,6 +944,7 @@ class Expenses_service {
             'advertisement_expenses.created_at >=' => $from_ts,
             'advertisement_expenses.created_at <=' => $to_ts,
         ));
+        if ((int) $course_id > 0) $this->ci->db->where('advertisement_expenses.course_id', (int) $course_id);
         $raw = $this->ci->db->get()->result_array();
 
         $rows = array();
@@ -974,6 +1015,7 @@ class Expenses_service {
         $this->ci->db->where(array('expenses.date >=' => $from_date, 'expenses.date <=' => $to_date));
         $this->ci->db->where_in('expenses.expense_category_id', $categories);
         $this->ci->db->where_in('expenses.campus_id', $campus_ids);
+        if (!empty($filters['course_id'])) $this->ci->db->where('expenses.course_id', (int) $filters['course_id']);
         $this->ci->db->group_by('expenses.campus_id, expenses.expense_category_id');
         $raw = $this->ci->db->get()->result_array();
 
@@ -1039,6 +1081,7 @@ class Expenses_service {
             'expenses.campus_id' => $campus_id,
             'expenses.expense_category_id' => $category_id,
         ));
+        if (!empty($filters['course_id'])) $this->ci->db->where('expenses.course_id', (int) $filters['course_id']);
         $this->ci->db->order_by('expenses.expense_id', 'ASC');
         $raw = $this->ci->db->get()->result_array();
 
@@ -1077,7 +1120,7 @@ class Expenses_service {
         );
     }
 
-    private function sum_category_expenses($category_id, $campus_ids, $from_date, $to_date)
+    private function sum_category_expenses($category_id, $campus_ids, $from_date, $to_date, $course_id = 0)
     {
         $campus_ids = is_array($campus_ids) ? $campus_ids : array($campus_ids);
         $campus_ids = array_values(array_filter(array_map('intval', $campus_ids)));
@@ -1090,6 +1133,7 @@ class Expenses_service {
             'date <=' => $to_date,
         ));
         $this->ci->db->where_in('campus_id', $campus_ids);
+        if ($course_id > 0) $this->ci->db->where('course_id', (int) $course_id);
         $row = $this->ci->db->get()->row_array();
         return array(
             'amount' => isset($row['amount']) ? (float) $row['amount'] : 0.0,
@@ -1098,15 +1142,15 @@ class Expenses_service {
         );
     }
 
-    private function subhead_breakdown($category_id, $campus_ids, $from_date, $to_date)
+    private function subhead_breakdown($category_id, $campus_ids, $from_date, $to_date, $course_id = 0)
     {
         $subs = $this->ci->db->get_where('expense_category', array('sub_of' => (int) $category_id))->result_array();
         $lines = array();
         foreach ($subs as $sub) {
             if ((string) $sub['has_sub'] === '1') {
-                $lines = array_merge($lines, $this->subhead_breakdown($sub['expense_category_id'], $campus_ids, $from_date, $to_date));
+                $lines = array_merge($lines, $this->subhead_breakdown($sub['expense_category_id'], $campus_ids, $from_date, $to_date, $course_id));
             } else {
-                $amounts = $this->sum_category_expenses($sub['expense_category_id'], $campus_ids, $from_date, $to_date);
+                $amounts = $this->sum_category_expenses($sub['expense_category_id'], $campus_ids, $from_date, $to_date, $course_id);
                 if ($amounts['amount'] > 0) {
                     $lines[] = array(
                         'category_id' => (int) $sub['expense_category_id'],
@@ -1127,6 +1171,7 @@ class Expenses_service {
             return array('success' => false, 'message' => 'Admin access required');
         }
 
+        $course_id = !empty($filters['course_id']) ? (int) $filters['course_id'] : 0;
         $from_date = !empty($filters['from_date']) ? $filters['from_date'] : date('Y-m-d');
         $to_date = !empty($filters['to_date']) ? $filters['to_date'] : date('Y-m-d');
         $campus_ids = isset($filters['campus_ids']) ? $filters['campus_ids'] : (isset($filters['campus_id']) ? $filters['campus_id'] : array());
@@ -1163,7 +1208,7 @@ class Expenses_service {
             }
             $sub_heads = $this->ci->db->get_where('expense_category', array('sub_of' => $category_id))->result_array();
             $details = count($sub_heads) > 0
-                ? $this->subhead_breakdown($category_id, $campus_ids, $from_date, $to_date)
+                ? $this->subhead_breakdown($category_id, $campus_ids, $from_date, $to_date, $course_id)
                 : array();
             $total = 0;
             $cash_total = 0;
@@ -1175,7 +1220,7 @@ class Expenses_service {
                     $bank_total += $d['bank_amount'];
                 }
             } else {
-                $amounts = $this->sum_category_expenses($category_id, $campus_ids, $from_date, $to_date);
+                $amounts = $this->sum_category_expenses($category_id, $campus_ids, $from_date, $to_date, $course_id);
                 $total = $amounts['amount'];
                 $cash_total = $amounts['cash_amount'];
                 $bank_total = $amounts['bank_amount'];
@@ -1183,7 +1228,7 @@ class Expenses_service {
             $campus_breakdown = array();
             foreach ($campus_ids as $campus_id) {
                 $campus_details = count($sub_heads) > 0
-                    ? $this->subhead_breakdown($category_id, array($campus_id), $from_date, $to_date)
+                    ? $this->subhead_breakdown($category_id, array($campus_id), $from_date, $to_date, $course_id)
                     : array();
                 $campus_total = 0;
                 $campus_cash_total = 0;
@@ -1195,7 +1240,7 @@ class Expenses_service {
                         $campus_bank_total += $detail['bank_amount'];
                     }
                 } else {
-                    $amounts = $this->sum_category_expenses($category_id, array($campus_id), $from_date, $to_date);
+                    $amounts = $this->sum_category_expenses($category_id, array($campus_id), $from_date, $to_date, $course_id);
                     $campus_total = $amounts['amount'];
                     $campus_cash_total = $amounts['cash_amount'];
                     $campus_bank_total = $amounts['bank_amount'];
@@ -1242,6 +1287,7 @@ class Expenses_service {
         }
         $campus_id = isset($filters['campus_id']) ? (int) $filters['campus_id'] : 0;
         $category_id = isset($filters['category_id']) ? (int) $filters['category_id'] : 0;
+        $course_id = !empty($filters['course_id']) ? (int) $filters['course_id'] : 0;
         $from_date = !empty($filters['from_date']) ? $filters['from_date'] : date('Y-m-d');
         $to_date = !empty($filters['to_date']) ? $filters['to_date'] : date('Y-m-d');
         $mode = isset($filters['mode']) ? $filters['mode'] : 'total';
@@ -1250,9 +1296,9 @@ class Expenses_service {
         $head = $this->ci->db->get_where('expense_category', array('expense_category_id' => $category_id))->row_array();
         if (!$campus || !$head) return array('success' => false, 'message' => 'Campus or category not found');
 
-        $details = $this->subhead_breakdown($category_id, array($campus_id), $from_date, $to_date);
+        $details = $this->subhead_breakdown($category_id, array($campus_id), $from_date, $to_date, $course_id);
         if (!count($details)) {
-            $amounts = $this->sum_category_expenses($category_id, array($campus_id), $from_date, $to_date);
+            $amounts = $this->sum_category_expenses($category_id, array($campus_id), $from_date, $to_date, $course_id);
             if ($amounts['amount'] > 0) {
                 $details[] = array(
                     'category_id' => $category_id,
@@ -1286,6 +1332,8 @@ class Expenses_service {
         $from_date = !empty($filters['from_date']) ? $filters['from_date'] : date('Y-m-d');
         $to_date = !empty($filters['to_date']) ? $filters['to_date'] : date('Y-m-d');
         $mode = isset($filters['mode']) ? $filters['mode'] : 'total';
+        if (!empty($filters['course_id'])) $course_id = (int) $filters['course_id'];
+        else $course_id = 0;
         if ($campus_id <= 0 || $category_id <= 0) return array('success' => false, 'message' => 'Campus and category required');
 
         $this->ci->db->select('expenses.*, campuses.campus_name, expense_category.name AS category_name');
@@ -1298,6 +1346,7 @@ class Expenses_service {
             'expenses.date >=' => $from_date,
             'expenses.date <=' => $to_date,
         ));
+        if ($course_id > 0) $this->ci->db->where('expenses.course_id', $course_id);
         if ($mode === 'cash' || $mode === 'bank') {
             $this->ci->db->where('expenses.paid_type', $mode);
         }
@@ -1406,8 +1455,9 @@ class Expenses_service {
     /**
      * Apply campus / user scope for expense dashboard queries (PHP 5.6 safe).
      */
-    private function _dash_apply_scope($user, $is_admin, $acc, $campus_ids, $campus_id)
+    private function _dash_apply_scope($user, $is_admin, $acc, $campus_ids, $campus_id, $course_id = 0)
     {
+        if ((int) $course_id > 0) $this->ci->db->where('expenses.course_id', (int) $course_id);
         if (!$is_admin && empty($acc['expense_view_user'])) {
             $this->ci->db->where('expenses.add_by_id', (int) $user['user_id']);
         }
@@ -1765,6 +1815,7 @@ class Expenses_service {
         $from_date = !empty($filters['from_date']) ? $filters['from_date'] : date('Y-m-01');
         $to_date = !empty($filters['to_date']) ? $filters['to_date'] : date('Y-m-d');
         $campus_id = isset($filters['campus_id']) ? (int) $filters['campus_id'] : 0;
+        $course_id = isset($filters['course_id']) ? (int) $filters['course_id'] : 0;
 
         $from_ts = strtotime($from_date);
         $to_ts = strtotime($to_date);
@@ -1796,7 +1847,7 @@ class Expenses_service {
         $this->ci->db->from('expenses');
         $this->ci->db->where('expenses.date >=', $from_date);
         $this->ci->db->where('expenses.date <=', $to_date);
-        $this->_dash_apply_scope($user, $is_admin, $acc, $campus_ids, $campus_id);
+        $this->_dash_apply_scope($user, $is_admin, $acc, $campus_ids, $campus_id, $course_id);
         $kpi_q = $this->ci->db->get();
         $kpi_row = ($kpi_q && $kpi_q->num_rows()) ? $kpi_q->row_array() : array();
 
@@ -1811,7 +1862,7 @@ class Expenses_service {
         $this->ci->db->from('expenses');
         $this->ci->db->where('expenses.date >=', $prior_from);
         $this->ci->db->where('expenses.date <=', $prior_to);
-        $this->_dash_apply_scope($user, $is_admin, $acc, $campus_ids, $campus_id);
+        $this->_dash_apply_scope($user, $is_admin, $acc, $campus_ids, $campus_id, $course_id);
         $prior_q = $this->ci->db->get();
         $prior_row = ($prior_q && $prior_q->num_rows()) ? $prior_q->row_array() : array();
         $prior_total = (float) (isset($prior_row['total_amount']) ? $prior_row['total_amount'] : 0);
@@ -1834,7 +1885,7 @@ class Expenses_service {
         ", false);
         $this->ci->db->from('expenses');
         $this->ci->db->where('expenses.approved_status', '0');
-        $this->_dash_apply_scope($user, $is_admin, $acc, $campus_ids, $campus_id);
+        $this->_dash_apply_scope($user, $is_admin, $acc, $campus_ids, $campus_id, $course_id);
         $aging_q = $this->ci->db->get();
         $aging = ($aging_q && $aging_q->num_rows()) ? $aging_q->row_array() : array();
         $pending_aged = (int) (isset($aging['aged_cnt']) ? $aging['aged_cnt'] : 0);
@@ -1846,7 +1897,7 @@ class Expenses_service {
         $this->ci->db->join('campuses', 'campuses.campus_id = expenses.campus_id', 'left');
         $this->ci->db->where('expenses.date >=', $from_date);
         $this->ci->db->where('expenses.date <=', $to_date);
-        $this->_dash_apply_scope($user, $is_admin, $acc, $campus_ids, $campus_id);
+        $this->_dash_apply_scope($user, $is_admin, $acc, $campus_ids, $campus_id, $course_id);
         $this->ci->db->group_by('expenses.campus_id');
         $this->ci->db->order_by('amount', 'DESC');
         $campus_q = $this->ci->db->get();
@@ -1857,7 +1908,7 @@ class Expenses_service {
         $this->ci->db->from('expenses');
         $this->ci->db->where('expenses.date >=', $from_date);
         $this->ci->db->where('expenses.date <=', $to_date);
-        $this->_dash_apply_scope($user, $is_admin, $acc, $campus_ids, $campus_id);
+        $this->_dash_apply_scope($user, $is_admin, $acc, $campus_ids, $campus_id, $course_id);
         $this->ci->db->group_by('expenses.expense_category_id');
         $cat_q = $this->ci->db->get();
         $cat_rows = $cat_q ? $cat_q->result_array() : array();
@@ -1866,7 +1917,7 @@ class Expenses_service {
         $this->ci->db->from('expenses');
         $this->ci->db->where('expenses.date >=', $prior_from);
         $this->ci->db->where('expenses.date <=', $prior_to);
-        $this->_dash_apply_scope($user, $is_admin, $acc, $campus_ids, $campus_id);
+        $this->_dash_apply_scope($user, $is_admin, $acc, $campus_ids, $campus_id, $course_id);
         $this->ci->db->group_by('expenses.expense_category_id');
         $prior_cat_q = $this->ci->db->get();
         $prior_cat_rows = $prior_cat_q ? $prior_cat_q->result_array() : array();
@@ -1933,7 +1984,7 @@ class Expenses_service {
         $this->ci->db->from('expenses');
         $this->ci->db->where('expenses.date >=', $from_date);
         $this->ci->db->where('expenses.date <=', $to_date);
-        $this->_dash_apply_scope($user, $is_admin, $acc, $campus_ids, $campus_id);
+        $this->_dash_apply_scope($user, $is_admin, $acc, $campus_ids, $campus_id, $course_id);
         $this->ci->db->group_by('expenses.add_by_id');
         $this->ci->db->order_by('amount', 'DESC');
         $this->ci->db->limit(12);
@@ -1947,7 +1998,7 @@ class Expenses_service {
         $this->ci->db->from('expenses');
         $this->ci->db->where('expenses.date >=', $trend_start);
         $this->ci->db->where('expenses.date <=', $to_date);
-        $this->_dash_apply_scope($user, $is_admin, $acc, $campus_ids, $campus_id);
+        $this->_dash_apply_scope($user, $is_admin, $acc, $campus_ids, $campus_id, $course_id);
         $this->ci->db->group_by('ym');
         $trend_q = $this->ci->db->get();
         $trend_raw = $trend_q ? $trend_q->result_array() : array();
@@ -1988,7 +2039,7 @@ class Expenses_service {
             $this->ci->db->from('expenses');
             $this->ci->db->where('expenses.date >=', $from_date);
             $this->ci->db->where('expenses.date <=', $to_date);
-            $this->_dash_apply_scope($user, $is_admin, $acc, $campus_ids, $campus_id);
+            $this->_dash_apply_scope($user, $is_admin, $acc, $campus_ids, $campus_id, $course_id);
             $this->ci->db->group_by('expenses.campus_id, expenses.expense_category_id');
             $heat_q = $this->ci->db->get();
             $raw_heat = $heat_q ? $heat_q->result_array() : array();

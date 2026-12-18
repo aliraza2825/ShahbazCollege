@@ -968,8 +968,9 @@ class Councils extends CI_Controller {
         
 			foreach($student_ids as $key=>$student_id)
 			{
-			    $st_detail = $this->db->join('courses', 'courses.course_id = students.course_id')->join('classes', 'classes.class_id = students.class_id')->get_where("students","student_id = '".$student_id."'")->row();
+			    $st_detail = $this->db->select('students.*, courses.course_name, classes.campus_id AS campus_id')->join('courses', 'courses.course_id = students.course_id')->join('classes', 'classes.class_id = students.class_id')->get_where("students", array('students.student_id' => (int) $student_id))->row();
 				$this->db->set('campus_id',$st_detail->campus_id);
+				$this->db->set('course_id', $st_detail->course_id);
 				$this->db->set('expense_category_id',$sequence['exp_category_id']);
 				$this->db->set('title',$st_detail->course_name." / ".@$data['examclass']." / ".$sequence['type_name']." expense for student exam no ".@$data['council_exam_no']);
 				$this->db->set('date',$data['expense_date']);

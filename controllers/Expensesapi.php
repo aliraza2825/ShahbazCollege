@@ -99,6 +99,7 @@ class Expensesapi extends CI_Controller {
             'permissions' => $full['permissions'],
             'campuses' => $full['campuses'],
             'add_campuses' => $full['add_campuses'],
+            'courses' => $full['courses'],
             'legacy_root' => $full['legacy_root'],
         ));
     }
@@ -115,6 +116,7 @@ class Expensesapi extends CI_Controller {
                 'from_date' => $this->input->get('from_date'),
                 'to_date' => $this->input->get('to_date'),
                 'campus_id' => $this->input->get('campus_id'),
+                'course_id' => $this->input->get('course_id'),
                 'setype' => $this->input->get('setype'),
             ),
             $this->_body()
@@ -139,6 +141,7 @@ class Expensesapi extends CI_Controller {
                 'from_date' => $this->input->get('from_date'),
                 'to_date' => $this->input->get('to_date'),
                 'campus_id' => $this->input->get('campus_id'),
+                'course_id' => $this->input->get('course_id'),
             ),
             $this->_body()
         );
@@ -445,7 +448,8 @@ class Expensesapi extends CI_Controller {
         $this->_json($this->service->advertising_expenses(
             $this->current_user,
             isset($body['from_date']) ? $body['from_date'] : '',
-            isset($body['to_date']) ? $body['to_date'] : ''
+            isset($body['to_date']) ? $body['to_date'] : '',
+            (int) $this->input->get('course_id')
         ));
     }
 
@@ -456,6 +460,7 @@ class Expensesapi extends CI_Controller {
         }
         $body = $this->_body();
         $filters = array(
+            'course_id' => isset($body['course_id']) ? $body['course_id'] : $this->input->get('course_id'),
             'from_date' => isset($body['from_date']) ? $body['from_date'] : $this->input->get('from_date'),
             'to_date' => isset($body['to_date']) ? $body['to_date'] : $this->input->get('to_date'),
             'campus_ids' => isset($body['campus_ids']) ? $body['campus_ids'] : array(),
@@ -471,6 +476,7 @@ class Expensesapi extends CI_Controller {
         }
         $body = $this->_body();
         $filters = array(
+            'course_id' => isset($body['course_id']) ? $body['course_id'] : $this->input->get('course_id'),
             'from_date' => isset($body['from_date']) ? $body['from_date'] : $this->input->get('from_date'),
             'to_date' => isset($body['to_date']) ? $body['to_date'] : $this->input->get('to_date'),
             'campus_id' => isset($body['campus_id']) ? $body['campus_id'] : $this->input->get('campus_id'),
@@ -490,6 +496,7 @@ class Expensesapi extends CI_Controller {
         }
         $body = $this->_body();
         $filters = array(
+            'course_id' => isset($body['course_id']) ? $body['course_id'] : $this->input->get('course_id'),
             'from_date' => isset($body['from_date']) ? $body['from_date'] : $this->input->get('from_date'),
             'to_date' => isset($body['to_date']) ? $body['to_date'] : $this->input->get('to_date'),
             'campus_ids' => isset($body['campus_ids']) ? $body['campus_ids'] : (isset($body['campus_id']) ? $body['campus_id'] : $this->input->get('campus_id')),
@@ -502,6 +509,7 @@ class Expensesapi extends CI_Controller {
     {
         $body = $this->_body();
         $filters = array(
+            'course_id' => isset($body['course_id']) ? $body['course_id'] : $this->input->get('course_id'),
             'from_date' => isset($body['from_date']) ? $body['from_date'] : $this->input->get('from_date'),
             'to_date' => isset($body['to_date']) ? $body['to_date'] : $this->input->get('to_date'),
             'campus_id' => isset($body['campus_id']) ? $body['campus_id'] : $this->input->get('campus_id'),
@@ -516,6 +524,7 @@ class Expensesapi extends CI_Controller {
     {
         $body = $this->_body();
         $filters = array(
+            'course_id' => isset($body['course_id']) ? $body['course_id'] : $this->input->get('course_id'),
             'from_date' => isset($body['from_date']) ? $body['from_date'] : $this->input->get('from_date'),
             'to_date' => isset($body['to_date']) ? $body['to_date'] : $this->input->get('to_date'),
             'campus_id' => isset($body['campus_id']) ? $body['campus_id'] : $this->input->get('campus_id'),

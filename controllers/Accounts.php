@@ -1119,6 +1119,7 @@ class Accounts extends CI_Controller {
         $this->db->select('*');
         $this->db->from('campuses');
         $data['allcampuses'] = $this->db->get()->result_array();
+        $data['expense_courses'] = $this->db->select('course_id, course_name, campus_ids')->order_by('course_name')->get('courses')->result_array();
 
 
         $data['categories'] = $this->db->get_where('expense_category', "sub_of is NULL")->result_array();
@@ -1376,6 +1377,14 @@ class Accounts extends CI_Controller {
 
     public function add_expense()
     {
+        $campus_id = (int) $this->input->post('ac_campus_id');
+        $course_id = (int) $this->input->post('course_id');
+        $course = $this->db->get_where('courses', array('course_id' => $course_id))->row_array();
+        $course_campuses = $course ? array_map('trim', explode(',', (string) $course['campus_ids'])) : array();
+        if (!$course || !in_array((string) $campus_id, $course_campuses, true)) {
+            $this->output->set_status_header(400)->set_output('Select a course offered at the selected campus.');
+            return;
+        }
         /*$exp_cat = $this->input->post('expense_category_id');
         $exp_cat =$exp_cat[count($exp_cat)-1];
         echo $exp_cat;
@@ -1413,6 +1422,7 @@ class Accounts extends CI_Controller {
         $exp_cat =$exp_cat[count($exp_cat)-1];
 
         $this->db->set('campus_id',$this->input->post('ac_campus_id'));
+        $this->db->set('course_id', $course_id);
         $this->db->set('expense_category_id',$exp_cat);
         $this->db->set('title',$this->input->post('title'));
         $this->db->set('date',date('Y-m-d'));

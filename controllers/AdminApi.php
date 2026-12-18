@@ -5,6 +5,14 @@ class AdminApi extends CI_Controller {
     public function __construct()
     {
         parent::__construct();
+        require_once APPPATH . 'helpers/staff_client_gate_helper.php';
+        $flutter_only = getenv('STAFF_FLUTTER_ONLY') === '1';
+        $client = isset($_SERVER['HTTP_X_STAFF_CLIENT']) ? $_SERVER['HTTP_X_STAFF_CLIENT'] : '';
+        if (staff_client_blocked($flutter_only, $client)) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(array('response_code' => '0', 'message' => 'This app is no longer supported. Please use the new Shahbaz College app.'));
+            exit;
+        }
         $this->load->model("Object");
         $this->load->model('student');
         $this->load->library('upload');
@@ -2660,12 +2668,14 @@ WHERE user_id = '".$user_id."' GROUP BY time";
         $this->db->where_in('campus_id', explode(',',$exp_campuses));
         $campuses = $this->db->get()->result_array();
         $categories = $this->db->get_where('expense_category', "has_sub = 0 and status = 'active'")->result_array();
+        $courses = $this->db->select('course_id, course_name, campus_ids')->order_by('course_name', 'ASC')->get('courses')->result_array();
         $result = array(
             'status'=>'SUCCESS',
             'response_code'=>'1',
             'message'=>'Found',
             'categories'=>$categories,
-            'campuses'=>$campuses
+            'campuses'=>$campuses,
+            'courses'=>$courses
         );
         echo json_encode($result);
     }
@@ -2821,6 +2831,19 @@ WHERE user_id = '".$user_id."' GROUP BY time";
         echo json_encode($result);
     }
 
+    private function expense_request_course_valid($course_id, $campus_id)
+    {
+        if ((int) $course_id <= 0 || (int) $campus_id <= 0) return false;
+        $course = $this->db->get_where('courses', array('course_id' => (int) $course_id))->row_array();
+        return $course && in_array((string) (int) $campus_id, array_map('trim', explode(',', (string) $course['campus_ids'])), true);
+    }
+
+    public function expense_courses()
+    {
+        $courses = $this->db->select('course_id, course_name, campus_ids')->order_by('course_name', 'ASC')->get('courses')->result_array();
+        echo json_encode(array('status'=>'SUCCESS', 'response_code'=>'1', 'message'=>'Found', 'courses'=>$courses));
+    }
+
     public function insert_expense_request()
     {
 
@@ -2830,9 +2853,15 @@ WHERE user_id = '".$user_id."' GROUP BY time";
         $expense_category_id    =$this->input->post('expense_category_id');
         $campus_id              =$this->input->post('campus_id');
         $amount              =$this->input->post('amount');
+        $course_id = (int) $this->input->post('course_id');
+        if ($course_id > 0 && !$this->expense_request_course_valid($course_id, $campus_id)) {
+            echo json_encode(array('status'=>'FOUND', 'response_code'=>'0', 'message'=>'Select a course offered at the selected campus.'));
+            return;
+        }
 
         $this->db->set('expense_category_id',$expense_category_id);
         $this->db->set('campus_id',$campus_id);
+        if ($course_id > 0) $this->db->set('course_id', $course_id);
         $this->db->set('title',$title);
         $this->db->set('description',$description);
         $this->db->set('amount',$amount);
@@ -2882,11 +2911,13 @@ WHERE user_id = '".$user_id."' GROUP BY time";
         (select concat(first_name,' ',last_name) from users where users.user_id = expense_request.created_by) as created_user,
         (select concat(first_name,' ',last_name) from users where users.user_id = expense_request.approval_second_by) as second_approved_user,
         campuses.campus_name as campus_id, 
-        campuses.campus_id as camp_id");
+        campuses.campus_id as camp_id,
+        courses.course_name as course_name");
 
     $this->db->from("expense_request");
     $this->db->join("expense_category", "expense_category.expense_category_id = expense_request.expense_category_id");
     $this->db->join("campuses", "campuses.campus_id = expense_request.campus_id");
+    $this->db->join("courses", "courses.course_id = expense_request.course_id", "left");
     $this->db->where("expense_request.created_at >=", date('Y-m-d', strtotime('-20 days')) . " 00:00:00");
 
     $this->db->group_start();
@@ -3000,9 +3031,22 @@ WHERE user_id = '".$user_id."' GROUP BY time";
         $expense_category_id    =$this->input->post('expense_category_id');
         $campus_id              =$this->input->post('campus_id');
         $amount                 =$this->input->post('amount');
+        $course_id = (int) $this->input->post('course_id');
+        $existing = $this->db->get_where('expense_request', array('id' => (int) $this->input->post('expense_id')))->row_array();
+        if (!$existing) {
+            echo json_encode(array('status'=>'FOUND', 'response_code'=>'0', 'message'=>'Expense request not found.'));
+            return;
+        }
+        $old_course_id = !empty($existing['course_id']) ? (int) $existing['course_id'] : 0;
+        $selected_course_id = $course_id > 0 ? $course_id : $old_course_id;
+        if ($selected_course_id > 0 && ($selected_course_id !== $old_course_id || (int) $campus_id !== (int) $existing['campus_id']) && !$this->expense_request_course_valid($selected_course_id, $campus_id)) {
+            echo json_encode(array('status'=>'FOUND', 'response_code'=>'0', 'message'=>'Select a course offered at the selected campus.'));
+            return;
+        }
 
         $this->db->set('expense_category_id',$expense_category_id);
         $this->db->set('campus_id',$campus_id);
+        if ($course_id > 0) $this->db->set('course_id', $course_id);
         $this->db->set('title',$title);
         $this->db->set('description',$description);
         $this->db->set('amount',$amount);
@@ -3025,10 +3069,26 @@ WHERE user_id = '".$user_id."' GROUP BY time";
         }
     }
 
+    private function expense_request_post_course($request)
+    {
+        if (!$request) return -1;
+        $saved = !empty($request->course_id) ? (int) $request->course_id : 0;
+        $chosen = (int) $this->input->post('course_id');
+        if ($saved > 0 && $chosen > 0 && $saved !== $chosen) return -1;
+        if ($saved > 0) return $saved;
+        if ($chosen > 0 && !$this->expense_request_course_valid($chosen, $request->campus_id)) return -1;
+        return $chosen;
+    }
+
     public function post_expensedemo()
     {
 
         $exp_request=$this->db->get_where('expense_request','id = "'.$this->input->post('expense_id').'"')->row();
+        $course_id = $this->expense_request_post_course($exp_request);
+        if ($course_id < 0) {
+            echo json_encode(array('status'=>'FOUND', 'response_code'=>'0', 'message'=>'Expense request or course is invalid.'));
+            return;
+        }
 
 
         //load the helper
@@ -3065,6 +3125,7 @@ WHERE user_id = '".$user_id."' GROUP BY time";
 
         if ($exp_request) {
             $this->db->set('campus_id', $exp_request->campus_id);
+            if ($course_id > 0) $this->db->set('course_id', $course_id);
             $this->db->set('expense_category_id', $exp_request->expense_category_id);
             $this->db->set('title', $exp_request->title);
             $this->db->set('date', date('Y-m-d'));
@@ -3080,6 +3141,7 @@ WHERE user_id = '".$user_id."' GROUP BY time";
 
             if ($this->db->insert('expenses')) {
                 $this->db->set("approval_first","posted");
+                if ($course_id > 0) $this->db->set('course_id', $course_id);
                 $this->db->set("approval_second","posted");
                 $this->db->where("id",$exp_request->id);
                 $this->db->update("expense_request");
@@ -3105,6 +3167,11 @@ WHERE user_id = '".$user_id."' GROUP BY time";
     {
 
         $exp_request=$this->db->get_where('expense_request','id = "'.$this->input->post('expense_id').'"')->row();
+        $course_id = $this->expense_request_post_course($exp_request);
+        if ($course_id < 0) {
+            echo json_encode(array('status'=>'FOUND', 'response_code'=>'0', 'message'=>'Expense request or course is invalid.'));
+            return;
+        }
         $cash = $this->db->get_where("petty_cash_college_wise","assign_to = '$exp_request->created_by' and petty_status = '1'")->result_array();
 
         if (count($cash) > 0)
@@ -3114,6 +3181,11 @@ WHERE user_id = '".$user_id."' GROUP BY time";
 
                 $already_expense = $this->db->get_where("expenses","request_id = $exp_request->id")->result_array();
                 if (count($already_expense)>0){
+                    $posted_course_id = !empty($already_expense[0]['course_id']) ? (int) $already_expense[0]['course_id'] : 0;
+                    if ($course_id > 0 && $posted_course_id !== $course_id) {
+                        echo json_encode(array('status'=>'FOUND', 'response_code'=>'0', 'message'=>'This expense was already posted with a different or unassigned course. Its course has not been changed.'));
+                        return;
+                    }
                     $this->db->set("approval_first", "posted");
                     $this->db->set("approval_second", "posted");
                     $this->db->where("id", $exp_request->id);
@@ -3123,6 +3195,7 @@ WHERE user_id = '".$user_id."' GROUP BY time";
                         'response_code' => '1',
                         'message' => 'Expense Added Successfully!'
                     );
+                    echo json_encode($result);
                 }
                 else {
                     //load the helper
@@ -3159,6 +3232,7 @@ WHERE user_id = '".$user_id."' GROUP BY time";
 
                     if ($exp_request) {
                         $this->db->set('campus_id', $exp_request->campus_id);
+                        if ($course_id > 0) $this->db->set('course_id', $course_id);
                         $this->db->set('expense_category_id', $exp_request->expense_category_id);
                         $this->db->set('title', $exp_request->title);
                         $this->db->set('date', date('Y-m-d'));
@@ -3176,6 +3250,7 @@ WHERE user_id = '".$user_id."' GROUP BY time";
                         if ($this->db->insert('expenses')) {
 
                             $this->db->set("approval_first", "posted");
+                            if ($course_id > 0) $this->db->set('course_id', $course_id);
                             $this->db->set("approval_second", "posted");
                             $this->db->where("id", $exp_request->id);
                             $this->db->update("expense_request");
@@ -3254,6 +3329,15 @@ WHERE user_id = '".$user_id."' GROUP BY time";
 
     public function insert_adv_expense_request() {
 
+        $course_id = (int) $this->input->post('course_id');
+        $campus_id = (int) $this->input->post('campus_id');
+        if ($course_id > 0) {
+            $course = $this->db->get_where('courses', array('course_id' => $course_id))->row_array();
+            if (!$course || !in_array((string)$campus_id, array_map('trim', explode(',', (string)$course['campus_ids'])), true)) {
+                $this->output->set_status_header(400)->set_content_type('application/json')->set_output(json_encode(array('success' => false, 'message' => 'Select a course offered at the selected campus')));
+                return;
+            }
+        }
         $user_id = $this->input->post('user_id');
         $cash = $this->db->get_where("petty_cash_college_wise","assign_to = '$user_id' and petty_status = '1'")->result_array();
 
@@ -3304,6 +3388,7 @@ WHERE user_id = '".$user_id."' GROUP BY time";
                 $this->db->set('longitude', $longitude);
                 $this->db->set('weather', $weather);
                 $this->db->set('campus_id', $campus_id);
+                if ($course_id > 0) $this->db->set('course_id', $course_id);
                 $this->db->set('created_by', $created_by);
                 $this->db->set('created_at', date("Y-m-d H:i:s"));
                 if ($vehicle_no == "Flax" || $vehicle_no == "Banner")
@@ -3315,6 +3400,7 @@ WHERE user_id = '".$user_id."' GROUP BY time";
 
                     }else {
                         $this->db->set('campus_id', $campus_id);
+                        if ($course_id > 0) $this->db->set('course_id', $course_id);
                         $this->db->set('expense_category_id', "120");
                         $this->db->set('title', "Advertisement Expense for Ricksaw");
                         $this->db->set('date', date('Y-m-d'));

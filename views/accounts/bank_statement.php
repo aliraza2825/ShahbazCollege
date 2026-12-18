@@ -605,6 +605,15 @@
                                     <!--<span class="help-inline"></span>-->
                                 </div>
                             </div>
+                        <div class="form-group">
+                            <label class="col-md-3 control-label">Course <span class="required">*</span></label>
+                            <div class="col-md-9"><select class="form-control" name="course_id" id="account_expense_course" required>
+                                <option value="">Select course</option>
+                                <?php foreach ($expense_courses as $course): ?>
+                                <option value="<?php echo (int) $course['course_id']; ?>" data-campuses="<?php echo htmlspecialchars($course['campus_ids'], ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($course['course_name'], ENT_QUOTES, 'UTF-8'); ?></option>
+                                <?php endforeach; ?>
+                            </select></div>
+                        </div>
                         <div class="form-group exp_details">
                             <div class="exp_cats">
                                 <div class="form-group" style="margin-top: 5px;"  id="div-0">
@@ -1436,6 +1445,17 @@
 				doWork('ajax_post_expense'); //this method contains your logic
 			});
             
+			$('#ac_campus_id').on('change', function () {
+			    var campus = String(this.value);
+			    var course = document.getElementById('account_expense_course');
+			    Array.prototype.forEach.call(course.options, function (option) {
+			        if (!option.value) return;
+			        var allowed = (option.getAttribute('data-campuses') || '').split(',').map(function (id) { return id.trim(); }).indexOf(campus) >= 0;
+			        option.disabled = !allowed;
+			        option.hidden = !allowed;
+			        if (!allowed && option.selected) course.value = '';
+			    });
+			}).trigger('change');
 			$("#add_expense_form").validate({
                 submitHandler: function(form) {
                     var data = new FormData(form);
@@ -1447,6 +1467,7 @@
                         headers: {'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')},
                         contentType: false,
                         dataType: 'text',
+                        error: function (xhr) { alert(xhr.responseText || 'Could not add expense'); },
                         success: function (data) {
                             $("#row-" + index).html('');
                             $("#row-" + index).html(data);

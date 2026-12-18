@@ -287,6 +287,7 @@ class Tax extends CI_Controller {
 
 	public function expense_report_college_headwise()
     {
+        $data['courses'] = $this->db->select('course_id, course_name')->order_by('course_name')->get('courses')->result_array();
         $access = checkUserAccess();
         $campus_ids = @explode(',',$access[0]['campus_ids']);
         $data['campuses'] = $this->db->where_in( array('campus_id'=>$campus_ids))->get('campuses')->result_array();
@@ -311,6 +312,7 @@ class Tax extends CI_Controller {
             $this->db->where(array('expenses.date>='=>$from_date, 'expenses.date<='=>$to_date));
             $this->db->where_in('expenses.expense_category_id',$this->input->post('categories'));
             $this->db->where_in('expenses.campus_id',$this->input->post('campus_ids'));
+            if ((int) $this->input->post('course_id') > 0) $this->db->where('expenses.course_id', (int) $this->input->post('course_id'));
             $this->db->group_by('expenses.campus_id,expenses.expense_category_id');
             $data['expenses']=$this->db->get()->result_array();
 
@@ -324,7 +326,7 @@ class Tax extends CI_Controller {
         $this->load->view('inc/footer');
     }
 
-	public function all_expenses_details($from_date,$to_date,$campus_id,$category_id,$paid_type,$date_type)
+	public function all_expenses_details($from_date,$to_date,$campus_id,$category_id,$paid_type = 'college',$date_type = 'actual_date')
     {
         // $this->db->select('*');
         // $this->db->from('expenses');
@@ -347,7 +349,16 @@ class Tax extends CI_Controller {
         // $data['expenses'] = $this->db->get()->result_array();
 
 
-        if($paid_type=='cash')
+        if ($paid_type === 'college') {
+            $this->db->select('expenses.*, expense_category.*, campuses.*');
+            $this->db->from('expenses');
+            $this->db->join('expense_category', 'expense_category.expense_category_id=expenses.expense_category_id', 'inner');
+            $this->db->join('campuses', 'campuses.campus_id=expenses.campus_id', 'inner');
+            $this->db->where(array('expenses.date >=' => $from_date, 'expenses.date <=' => $to_date, 'expenses.campus_id' => $campus_id, 'expenses.expense_category_id' => $category_id));
+            if ((int) $this->input->get('course_id') > 0) $this->db->where('expenses.course_id', (int) $this->input->get('course_id'));
+            $data['expenses'] = $this->db->get()->result_array();
+        }
+        elseif($paid_type=='cash')
         {
             $this->db->select('expenses.*,expense_category.*,campuses.*');
             $this->db->from('expenses');
@@ -362,6 +373,7 @@ class Tax extends CI_Controller {
                 $this->db->where(array('expenses.actual_date>='=>$from_date.' 00:00:00', 'expenses.actual_date<='=>$to_date.' 23:59:59'));
             }
             $this->db->where(array('expenses.campus_id'=>$campus_id, 'expenses.expense_category_id'=>$category_id));
+            if ((int) $this->input->get('course_id') > 0) $this->db->where('expenses.course_id', (int) $this->input->get('course_id'));
             $this->db->where('expenses.paid_type','cash');
             $data['expenses'] = $this->db->get()->result_array();
         }
@@ -381,6 +393,7 @@ class Tax extends CI_Controller {
                 $this->db->where(array('expenses.actual_date>='=>$from_date.' 00:00:00', 'expenses.actual_date<='=>$to_date.' 23:59:59'));
             }
             $this->db->where(array('expenses.campus_id'=>$campus_id, 'expenses.expense_category_id'=>$category_id));
+            if ((int) $this->input->get('course_id') > 0) $this->db->where('expenses.course_id', (int) $this->input->get('course_id'));
             $this->db->where('expenses.paid_type','bank');
             $data['expenses'] = $this->db->get()->result_array();
         }
@@ -399,6 +412,7 @@ class Tax extends CI_Controller {
                 $this->db->where(array('expenses.actual_date>='=>$from_date.' 00:00:00', 'expenses.actual_date<='=>$to_date.' 23:59:59'));
             }
             $this->db->where(array('expenses.campus_id'=>$campus_id, 'expenses.expense_category_id'=>$category_id));
+            if ((int) $this->input->get('course_id') > 0) $this->db->where('expenses.course_id', (int) $this->input->get('course_id'));
             $this->db->where('expenses.paid_type','cash');
             $array1 = $this->db->get()->result_array();
 
@@ -416,6 +430,7 @@ class Tax extends CI_Controller {
                 $this->db->where(array('expenses.actual_date>='=>$from_date.' 00:00:00', 'expenses.actual_date<='=>$to_date.' 23:59:59'));
             }
             $this->db->where(array('expenses.campus_id'=>$campus_id, 'expenses.expense_category_id'=>$category_id));
+            if ((int) $this->input->get('course_id') > 0) $this->db->where('expenses.course_id', (int) $this->input->get('course_id'));
             $this->db->where('expenses.paid_type','bank');
             $array2 = $this->db->get()->result_array();
 
@@ -434,6 +449,7 @@ class Tax extends CI_Controller {
 	
 	public function expense_report_headwise()
     {
+        $data['courses'] = $this->db->select('course_id, course_name')->order_by('course_name')->get('courses')->result_array();
         $access = checkUserAccess();
         $campus_ids = @explode(',',$access[0]['campus_ids']);
         $data['campuses'] = $this->db->where_in( array('campus_id'=>$campus_ids))->get('campuses')->result_array();
@@ -696,7 +712,8 @@ class Tax extends CI_Controller {
         $this->db->join('expense_category', 'expense_category.expense_category_id=expenses.expense_category_id', 'inner');
         $this->db->join('campuses', 'campuses.campus_id=expenses.campus_id', 'inner');
         $this->db->where(array('expenses.date>='=>$from_date, 'expenses.date<='=>$to_date));
-        $this->db->where(array('expenses.expense_category_id'=>$category_id));
+        $this->db->where_in('expenses.expense_category_id', getExpenseCategories((int) $category_id));
+        if ((int) $this->input->get('course_id') > 0) $this->db->where('expenses.course_id', (int) $this->input->get('course_id'));
 		$this->db->where_in('expenses.campus_id',explode(',',$campus_ids));
 		$this->db->group_by('expenses.campus_id,expenses.expense_category_id');
         $data['expenses'] = $this->db->get()->result_array();

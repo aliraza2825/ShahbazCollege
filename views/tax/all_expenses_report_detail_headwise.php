@@ -87,15 +87,16 @@ $myAccess = checkUserAccess();
 												$this->db->join('bank_reconciliation_statement','bank_reconciliation_statement.expense_id=expenses.expense_id', 'INNER');
 												if($this->uri->segment(7)=='actual_date')
 												{
-													$this->db->where(array('bank_reconciliation_statement.trans_date>='=>$this->uri->segment(3),'bank_reconciliation_statement.trans_date<='=>$this->uri->segment(4),'expenses.expense_category_id'=>$this->uri->segment(5),'expenses.campus_id'=>$expense['campus_id'],'expenses.paid_type'=>'bank'));
+													$this->db->where(array('bank_reconciliation_statement.trans_date>='=>$this->uri->segment(3),'bank_reconciliation_statement.trans_date<='=>$this->uri->segment(4),'expenses.expense_category_id'=>$expense['expense_category_id'],'expenses.campus_id'=>$expense['campus_id'],'expenses.paid_type'=>'bank'));
 												}
 												else
 												{
-													$this->db->where(array('expenses.date>='=>$this->uri->segment(3),'expenses.date<='=>$this->uri->segment(4),'expenses.expense_category_id'=>$this->uri->segment(5),'expenses.campus_id'=>$expense['campus_id'],'expenses.paid_type'=>'bank'));
+													$this->db->where(array('expenses.date>='=>$this->uri->segment(3),'expenses.date<='=>$this->uri->segment(4),'expenses.expense_category_id'=>$expense['expense_category_id'],'expenses.campus_id'=>$expense['campus_id'],'expenses.paid_type'=>'bank'));
 												}
-												$bank = $this->db->get()->row()->amount;
+												if ((int) $this->input->get('course_id') > 0) $this->db->where('expenses.course_id', (int) $this->input->get('course_id'));
+                                                $bank = $this->db->get()->row()->amount;
 											?>
-											<a href="<?php echo site_url();?>/tax/all_expenses_details/<?php echo $this->uri->segment(3);?>/<?php echo $this->uri->segment(4);?>/<?php echo $expense['campus_id']?>/<?php echo $expense['expense_category_id'];?>/bank/<?php echo $this->uri->segment(7);?>"><?php echo $bank;?></a>
+											<a href="<?php echo site_url();?>/tax/all_expenses_details/<?php echo $this->uri->segment(3);?>/<?php echo $this->uri->segment(4);?>/<?php echo $expense['campus_id']?>/<?php echo $expense['expense_category_id'];?>/bank/<?php echo $this->uri->segment(7);?>?course_id=<?php echo (int) $this->input->get('course_id'); ?>"><?php echo $bank;?></a>
 										</td>
 										<td>
 											<?php
@@ -103,18 +104,19 @@ $myAccess = checkUserAccess();
 												$this->db->from('expenses');
 												if($this->uri->segment(7)=='actual_date')
 												{
-													$this->db->where(array('date>='=>$this->uri->segment(3),'date<='=>$this->uri->segment(4),'expense_category_id'=>$this->uri->segment(5),'campus_id'=>$expense['campus_id'],'paid_type'=>'cash'));
+													$this->db->where(array('date>='=>$this->uri->segment(3),'date<='=>$this->uri->segment(4),'expense_category_id'=>$expense['expense_category_id'],'campus_id'=>$expense['campus_id'],'paid_type'=>'cash'));
 												}
 												else
 												{
-													$this->db->where(array('actual_date>='=>$this->uri->segment(3).' 00:00:00','actual_date<='=>$this->uri->segment(4).' 23:59:59','expense_category_id'=>$this->uri->segment(5),'campus_id'=>$expense['campus_id'],'paid_type'=>'cash'));
+													$this->db->where(array('actual_date>='=>$this->uri->segment(3).' 00:00:00','actual_date<='=>$this->uri->segment(4).' 23:59:59','expense_category_id'=>$expense['expense_category_id'],'campus_id'=>$expense['campus_id'],'paid_type'=>'cash'));
 												}
-												$cash = $this->db->get()->row()->amount;
+												if ((int) $this->input->get('course_id') > 0) $this->db->where('expenses.course_id', (int) $this->input->get('course_id'));
+                                                $cash = $this->db->get()->row()->amount;
 											?>
-											<a href="<?php echo site_url();?>/tax/all_expenses_details/<?php echo $this->uri->segment(3);?>/<?php echo $this->uri->segment(4);?>/<?php echo $expense['campus_id']?>/<?php echo $expense['expense_category_id'];?>/cash/<?php echo $this->uri->segment(7);?>"><?php echo $cash;?></a>
+											<a href="<?php echo site_url();?>/tax/all_expenses_details/<?php echo $this->uri->segment(3);?>/<?php echo $this->uri->segment(4);?>/<?php echo $expense['campus_id']?>/<?php echo $expense['expense_category_id'];?>/cash/<?php echo $this->uri->segment(7);?>?course_id=<?php echo (int) $this->input->get('course_id'); ?>"><?php echo $cash;?></a>
 										</td>
                                         <td>
-                                            <a href="<?php echo site_url();?>/tax/all_expenses_details/<?php echo $this->uri->segment(3);?>/<?php echo $this->uri->segment(4);?>/<?php echo $expense['campus_id']?>/<?php echo $expense['expense_category_id'];?>/all/<?php echo $this->uri->segment(7);?>"><?php echo $expense['total_amount']?></a>
+                                            <a href="<?php echo site_url();?>/tax/all_expenses_details/<?php echo $this->uri->segment(3);?>/<?php echo $this->uri->segment(4);?>/<?php echo $expense['campus_id']?>/<?php echo $expense['expense_category_id'];?>/all/<?php echo $this->uri->segment(7);?>?course_id=<?php echo (int) $this->input->get('course_id'); ?>"><?php echo $expense['total_amount']?></a>
                                         </td>
                                     </tr>
                                     <?php

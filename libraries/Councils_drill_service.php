@@ -633,6 +633,7 @@ class Councils_drill_service {
         $created = 0;
         foreach ($student_ids as $student_id) {
             $st_detail = $this->ci->db
+                ->select('students.*, courses.course_name, classes.campus_id AS campus_id')
                 ->join('courses', 'courses.course_id = students.course_id')
                 ->join('classes', 'classes.class_id = students.class_id')
                 ->get_where('students', array('student_id' => (int) $student_id))
@@ -643,6 +644,7 @@ class Councils_drill_service {
             }
 
             $this->ci->db->set('campus_id', $st_detail->campus_id);
+            $this->ci->db->set('course_id', $st_detail->course_id);
             $this->ci->db->set('expense_category_id', $sequence['exp_category_id']);
             $this->ci->db->set('title', $st_detail->course_name . ' / ' . @$data['examclass'] . ' / ' . $sequence['type_name'] . ' expense for student exam no ' . @$data['council_exam_no']);
             $this->ci->db->set('date', $data['expense_date']);

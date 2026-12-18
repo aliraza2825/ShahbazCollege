@@ -112,7 +112,8 @@ class Taxapi extends CI_Controller {
 			isset($body['from_date']) ? $body['from_date'] : '',
 			isset($body['to_date']) ? $body['to_date'] : '',
 			isset($body['campus_ids']) ? $body['campus_ids'] : array(),
-			isset($body['category_ids']) ? $body['category_ids'] : array()
+			isset($body['category_ids']) ? $body['category_ids'] : array(),
+            isset($body['course_id']) ? (int) $body['course_id'] : 0
 		);
 		if (empty($result['success'])) {
 			$this->_json($result, 422);
@@ -129,7 +130,8 @@ class Taxapi extends CI_Controller {
 			isset($body['campus_ids']) ? $body['campus_ids'] : array(),
 			isset($body['date_type']) ? $body['date_type'] : 'actual_date',
 			isset($body['campus_id']) ? $body['campus_id'] : null,
-			isset($body['category_ids']) ? $body['category_ids'] : null
+			isset($body['category_ids']) ? $body['category_ids'] : null,
+            isset($body['course_id']) ? (int) $body['course_id'] : 0
 		);
 		if (empty($result['success'])) {
 			$this->_json($result, 422);

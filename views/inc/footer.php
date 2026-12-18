@@ -4939,6 +4939,7 @@ endif?>
         jQuery('.check_advertising_expense').on('click',function(){
             var from_date = jQuery('.from_date').val();
             var to_date = jQuery('.to_date').val();
+            var course_id = jQuery('#advertising_course').val();
             
             if(from_date!='' && to_date!='')
             {
@@ -4948,7 +4949,8 @@ endif?>
                     url: '<?php echo site_url()?>/expenses/getAllAdvertisingExpenses',
                     data: {
                         from_date : from_date,
-                        to_date : to_date
+                        to_date : to_date,
+                        course_id : course_id
                     },
                     beforeSend: function(){
                         jQuery('.advertising_expense_body').empty();

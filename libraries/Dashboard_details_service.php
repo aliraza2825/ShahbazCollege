@@ -1179,7 +1179,7 @@ class Dashboard_details_service {
         );
     }
 
-    public function expenses_report($user, $start_date = null, $end_date = null, $date_type = 'actual_date')
+    public function expenses_report($user, $start_date = null, $end_date = null, $date_type = 'actual_date', $course_id = 0)
     {
         $this->_boot($user);
         if (!$start_date) {
@@ -1188,8 +1188,8 @@ class Dashboard_details_service {
         if (!$end_date) {
             $end_date = date('Y-m-t');
         }
-        $rows = $this->ci->dashboards->newExpenses($start_date, $end_date, $date_type);
-        $total = $this->ci->dashboards->getTotalExpenses($start_date, $end_date, $date_type);
+        $rows = $this->ci->dashboards->newExpenses($start_date, $end_date, $date_type, $course_id);
+        $total = $this->ci->dashboards->getTotalExpenses($start_date, $end_date, $date_type, $course_id);
 		// Expenses store the selected leaf. Build the complete path from the
 		// category tree once, so Category → Sub-category → ... is visible without
 		// adding one query per report row.
@@ -1246,6 +1246,7 @@ class Dashboard_details_service {
             );
         }
         return array(
+            'courses' => $this->ci->db->select('course_id, course_name')->order_by('course_name')->get('courses')->result_array(),
             'start_date' => $start_date,
             'end_date' => $end_date,
             'date_type' => $date_type,

@@ -58,6 +58,7 @@ $myAccess = checkUserAccess();
                                     </div>
                                 </div>
                             </div>
+                            <div class="form-group"><label class="control-label col-md-3">Course</label><div class="col-md-5"><select class="form-control" id="advertising_course"><option value="">All courses</option><?php foreach ($courses as $course): ?><option value="<?php echo (int) $course['course_id']; ?>"><?php echo htmlspecialchars($course['course_name'], ENT_QUOTES, 'UTF-8'); ?></option><?php endforeach; ?></select></div></div>
                             <div class="form-actions">
                                 <div class="row">
                                     <div class="col-md-offset-3 col-md-9">

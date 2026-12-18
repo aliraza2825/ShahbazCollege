@@ -225,7 +225,7 @@ class Dashboards extends CI_Model {
 		return $query;
 	}
 	
-	public function newExpenses($start_date, $end_date,$date_type)
+	public function newExpenses($start_date, $end_date,$date_type,$course_id = 0)
 	{
 		$access = checkUserAccess();
 		$date_type = $date_type === 'date' ? 'date' : 'actual_date';
@@ -233,7 +233,7 @@ class Dashboards extends CI_Model {
 		// by the date originally entered on the expense record.
 		$date_column = $date_type === 'date'
 			? "COALESCE((SELECT DATE(brs.trans_date) FROM bank_reconciliation_statement AS brs WHERE brs.expense_id = e.expense_id OR FIND_IN_SET(e.expense_id, brs.salary_expense_ids) ORDER BY brs.trans_date ASC LIMIT 1), e.date)"
-			: 'e.actual_date';
+			: 'DATE(e.actual_date)';
 		
 		/*
 		 * Keep the payment source with every row.  Cash expenses are paid from
@@ -258,11 +258,12 @@ class Dashboards extends CI_Model {
 		{
 			$qry = $select;
 		}
+		if ((int) $course_id > 0) $qry .= ' AND e.course_id = ' . (int) $course_id;
 		$query = $this->db->query($qry)->result_array();
 		return $query;
 	}
 	
-	public function getTotalExpenses($start_date, $end_date, $date_type = 'date')
+	public function getTotalExpenses($start_date, $end_date, $date_type = 'date', $course_id = 0)
 	{
 		$access = checkUserAccess();
 		$date_type = $date_type === 'actual_date' ? 'actual_date' : 'date';
@@ -278,6 +279,7 @@ class Dashboards extends CI_Model {
 		{
 			$qry = "SELECT sum(e.amount) as total_expenses FROM expenses as e WHERE " . $date_column . " >= '$start_date' AND " . $date_column . " <= '$end_date'";
 		}
+		if ((int) $course_id > 0) $qry .= ' AND e.course_id = ' . (int) $course_id;
 		$query = $this->db->query($qry)->result_array();
 		return $query;
 	}

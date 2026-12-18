@@ -55,6 +55,17 @@
                                         </div>
                                     </div>
 
+                                    <div class="form-group">
+                                        <label class="col-md-3 control-label">Course <span class="required">*</span></label>
+                                        <div class="col-md-5">
+                                            <select class="form-control" name="course_id" id="expense_course_id" required>
+                                                <option value="">Select course</option>
+                                                <?php foreach ($courses as $course): ?>
+                                                <option value="<?php echo (int) $course['course_id']; ?>" data-campuses="<?php echo htmlspecialchars($course['campus_ids'], ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($course['course_name'], ENT_QUOTES, 'UTF-8'); ?></option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                        </div>
+                                    </div>
                                     <div class="exp_details">
                                         <div class="exp_cats">
                                             <div class="form-group" id="div-0">
@@ -284,6 +295,19 @@
 
     <script>
 		document.addEventListener('DOMContentLoaded', () => {
+		    function filterExpenseCourses() {
+		        var campus = document.getElementById('campus_id').value;
+		        var select = document.getElementById('expense_course_id');
+		        Array.prototype.forEach.call(select.options, function(option) {
+		            if (!option.value) return;
+		            var available = (option.getAttribute('data-campuses') || '').split(',').map(function(id) { return id.trim(); }).indexOf(campus) !== -1;
+		            option.hidden = !available;
+		            option.disabled = !available;
+		            if (!available && option.selected) select.value = '';
+		        });
+		    }
+		    document.getElementById('campus_id').addEventListener('change', filterExpenseCourses);
+		    filterExpenseCourses();
 		    var count = 0;
             $("#checkAll").click(function(){
                 alert("Hello");

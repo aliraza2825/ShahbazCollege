@@ -10,6 +10,7 @@ class Expense extends CI_Model {
 			{
 			    $st_detail = $this->db->get_where("students","student_id = '".$student_id."'")->row();
 				$this->db->set('campus_id',$data['campus_id']);
+				if (!empty($data['course_id'])) $this->db->set('course_id', (int) $data['course_id']);
 				$this->db->set('expense_category_id',$data['expense_category_id'][count($data['expense_category_id'])-1]);
 				$this->db->set('title',$data['title']);
 				$this->db->set('date',$data['date']);

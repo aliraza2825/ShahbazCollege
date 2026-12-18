@@ -47,6 +47,25 @@ class Expenses extends CI_Controller {
             }
         }
         $data = $this->input->post();
+        $course = $this->db->get_where('courses', array('course_id' => (int) @$data['course_id']))->row_array();
+        $campus_ids = $course ? array_map('trim', explode(',', (string) $course['campus_ids'])) : array();
+        if (!$course || !in_array((string) (int) @$data['campus_id'], $campus_ids, true)) {
+            $this->session->set_flashdata('error', 'Select a course offered at the selected campus.');
+            redirect('expenses/add_expense');
+            return;
+        }
+        $categories = isset($data['expense_category_id']) && is_array($data['expense_category_id']) ? $data['expense_category_id'] : array();
+        if ($categories && (int) end($categories) === 13) {
+            $student_ids = array_filter(array_map('intval', explode(',', isset($data['student_ids']) ? $data['student_ids'] : '')));
+            foreach ($student_ids as $student_id) {
+                $student = $this->db->get_where('students', array('student_id' => $student_id))->row_array();
+                if (!$student || (int) $student['course_id'] !== (int) $data['course_id']) {
+                    $this->session->set_flashdata('error', 'All selected students must belong to the selected course.');
+                    redirect('expenses/add_expense');
+                    return;
+                }
+            }
+        }
         $this->expense->storeExpense($data, $image);
 
         //$exp=$this->db->get_where('expenses','expense_id = "'.$this->input->post('expense_id').'"')->result_array();
@@ -133,6 +152,7 @@ class Expenses extends CI_Controller {
         }
 
         $data['campuses'] = $this->db->get()->result_array();
+        $data['courses'] = $this->db->order_by('course_name', 'ASC')->get('courses')->result_array();
 
         $this->db->select('*');
         $this->db->from('campuses');
@@ -188,6 +208,8 @@ class Expenses extends CI_Controller {
 
     public function all_expenses($newfrom_date = NULL,$newto_date = NULL,$newsetype = NULL)
     {
+        $data['courses'] = $this->db->select('course_id, course_name')->order_by('course_name')->get('courses')->result_array();
+        $course_id = (int) $this->input->post('course_id');
         $access = checkUserAccess();
         $campus_ids = @explode(',',$access[0]['campus_ids']);
         $setype='';
@@ -243,6 +265,7 @@ class Expenses extends CI_Controller {
         $this->db->join('expense_category', 'expense_category.expense_category_id=expenses.expense_category_id', 'left');
         $this->db->join('campuses', 'campuses.campus_id=expenses.campus_id', 'left');
         $this->db->where(array('expenses.date>='=>$from_date, 'expenses.date<='=>$to_date));
+        if ($course_id > 0) $this->db->where('expenses.course_id', $course_id);
 
         if ($setype !== '')
         {
@@ -275,6 +298,7 @@ class Expenses extends CI_Controller {
             $this->db->where_in('campus_id', $campus_ids);
         }
         $this->db->where(array('date>='=>$from_date, 'date<='=>$to_date));
+        if ($course_id > 0) $this->db->where('course_id', $course_id);
         $data['total_expense'] = $this->db->get()->result_array();
 
         $data['pending'] = 0;
@@ -772,6 +796,7 @@ class Expenses extends CI_Controller {
 
     public function all_expenses_report()
     {
+        $data['courses'] = $this->db->select('course_id, course_name')->order_by('course_name')->get('courses')->result_array();
         $access = checkUserAccess();
         $campus_ids = @explode(',',$access[0]['campus_ids']);
         $data['campuses'] = $this->db->where_in( array('campus_id'=>$campus_ids))->get('campuses')->result_array();
@@ -796,6 +821,7 @@ class Expenses extends CI_Controller {
             $this->db->where(array('expenses.date>='=>$from_date, 'expenses.date<='=>$to_date));
             $this->db->where_in('expenses.expense_category_id',$this->input->post('categories'));
             $this->db->where_in('expenses.campus_id',$this->input->post('campus_ids'));
+            if ((int) $this->input->post('course_id') > 0) $this->db->where('expenses.course_id', (int) $this->input->post('course_id'));
             $this->db->group_by('expenses.campus_id,expenses.expense_category_id');
             $data['expenses']=$this->db->get()->result_array();
 
@@ -861,6 +887,7 @@ class Expenses extends CI_Controller {
         $this->db->where(array('expenses.date>='=>$from_date, 'expenses.date<='=>$to_date));
         $this->db->where(array('expenses.campus_id'=>$campus_id, 'expenses.expense_category_id'=>$category_id));
 
+        if ((int) $this->input->get('course_id') > 0) $this->db->where('expenses.course_id', (int) $this->input->get('course_id'));
         $data['expenses'] = $this->db->get()->result_array();
 
         $data['from_date'] = $from_date;
@@ -874,6 +901,7 @@ class Expenses extends CI_Controller {
 
     public function all_expenses_subhead_report()
     {
+        $data['courses'] = $this->db->select('course_id, course_name')->order_by('course_name')->get('courses')->result_array();
         $access = checkUserAccess();
         $campus_ids = @explode(',',$access[0]['campus_ids']);
         $data['campuses'] = $this->db->where_in( array('campus_id'=>$campus_ids))->get('campuses')->result_array();
@@ -900,7 +928,8 @@ class Expenses extends CI_Controller {
                 $this->db->where(array('expenses.date>=' => $from_date, 'expenses.date<=' => $to_date));
                 $this->db->where('expenses.expense_category_id',$categories);
                 $this->db->where('expenses.campus_id', $this->input->post('campus_ids'));
-                $this->db->group_by('expenses.campus_id,expenses.expense_category_id');
+                if ((int) $this->input->post('course_id') > 0) $this->db->where('expenses.course_id', (int) $this->input->post('course_id'));
+            $this->db->group_by('expenses.campus_id,expenses.expense_category_id');
                 $data['expenses'] = $this->db->get()->result_array();
             }else{
                 $head = $this->db->get_where("expense_category","expense_category_id = '".$categories."'")->row();
@@ -1230,6 +1259,7 @@ class Expenses extends CI_Controller {
 
     public function all_advertising_expenses()
     {
+        $data['courses'] = $this->db->select('course_id, course_name')->order_by('course_name')->get('courses')->result_array();
         $data['from_date'] = date('Y-m-d');
         $data['to_date'] = date('Y-m-d');
 
@@ -1273,6 +1303,7 @@ class Expenses extends CI_Controller {
         $this->db->join('campuses', 'campuses.campus_id=advertisement_expenses.campus_id', 'left');
         $this->db->join('users', 'users.user_id=advertisement_expenses.created_by', 'left');
         $this->db->where(array('advertisement_expenses.created_at>='=>$from_date, 'advertisement_expenses.created_at<='=>$to_date));
+        if ((int) $this->input->post('course_id') > 0) $this->db->where('advertisement_expenses.course_id', (int) $this->input->post('course_id'));
 
         // if ($setype !== '')
         // {

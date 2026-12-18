@@ -83,7 +83,8 @@ $myAccess = checkUserAccess();
                                     </div>
                                 </div>
                             </div>
-                        </form>
+                        <div class="form-group"><label class="control-label col-md-3">Course</label><div class="col-md-5"><select class="form-control" name="course_id"><option value="">All courses</option><?php foreach ($courses as $course): ?><option value="<?php echo (int) $course['course_id']; ?>" <?php echo ((int) $this->input->post('course_id') === (int) $course['course_id']) ? 'selected' : ''; ?>><?php echo htmlspecialchars($course['course_name'], ENT_QUOTES, 'UTF-8'); ?></option><?php endforeach; ?></select></div></div>
+</form>
                     </div>
                 </div>
                 <!-- END EXAMPLE TABLE PORTLET-->

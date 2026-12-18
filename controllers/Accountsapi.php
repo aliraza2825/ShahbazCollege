@@ -4455,6 +4455,7 @@ class Accountsapi extends CI_Controller {
 			'accounts' => $this->_bank_accounts_rows(),
 			'cash_accounts' => $this->_brs_cash_accounts(),
 			'campuses' => $this->_brs_campuses(),
+			'courses' => $this->db->select('course_id, course_name, campus_ids')->order_by('course_name')->get('courses')->result_array(),
 			'expense_categories' => $this->_brs_expense_categories(),
 			'flags' => array(
 				'is_admin' => $this->_is_admin(),
@@ -4841,6 +4842,12 @@ class Accountsapi extends CI_Controller {
 		$body = $this->_body();
 		$trans_id = (int)(isset($body['trans_id']) ? $body['trans_id'] : (isset($body['bank_trans_id']) ? $body['bank_trans_id'] : $this->input->post('trans_id')));
 		$campus_id = (int)(isset($body['ac_campus_id']) ? $body['ac_campus_id'] : (isset($body['campus_id']) ? $body['campus_id'] : $this->input->post('ac_campus_id')));
+		$course_id = (int)(isset($body['course_id']) ? $body['course_id'] : $this->input->post('course_id'));
+		$course = $this->db->get_where('courses', array('course_id' => $course_id))->row_array();
+		$course_campuses = $course ? array_map('trim', explode(',', (string)$course['campus_ids'])) : array();
+		if (!$course || !in_array((string)$campus_id, $course_campuses, true)) {
+			$this->_json(array('success' => false, 'message' => 'Select a course offered at the selected campus'), 400);
+		}
 		$title = isset($body['title']) ? $body['title'] : $this->input->post('title');
 		$purpose = isset($body['reason_disc']) ? $body['reason_disc'] : (isset($body['purpose']) ? $body['purpose'] : $this->input->post('reason_disc'));
 		$amount = isset($body['amount']) ? $body['amount'] : $this->input->post('amount');
@@ -4867,6 +4874,7 @@ class Accountsapi extends CI_Controller {
 		$image = $this->_upload_proof();
 		$this->db->insert('expenses', array(
 			'campus_id' => $campus_id,
+			'course_id' => $course_id,
 			'expense_category_id' => $exp_cat,
 			'title' => $title,
 			'date' => date('Y-m-d'),
