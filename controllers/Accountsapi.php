@@ -4729,7 +4729,7 @@ class Accountsapi extends CI_Controller {
 
 		if ($type === 'bank') {
 			if (!empty($row['bank_transfer_id'])) {
-				$this->db->where('id', (int)$row['bank_transfer_id'])->update('bank_reconciliation_statement', array('bank_transfer_id' => null));
+				$this->db->where('id', (int)$row['bank_transfer_id'])->where('bank_transfer_id', $id)->update('bank_reconciliation_statement', array('bank_transfer_id' => null));
 			}
 			$this->db->where('id', $id)->update('bank_reconciliation_statement', array('bank_transfer_id' => null));
 			$this->_json(array('success' => true, 'message' => 'Bank transfer untagged'));
@@ -4922,15 +4922,23 @@ class Accountsapi extends CI_Controller {
 			array($bank_trans_id)
 		)->row_array();
 		if (!$transaction) $this->_json(array('success' => false, 'message' => 'Not found'), 404);
+		$debit = $this->_brs_num(isset($transaction['debit']) ? $transaction['debit'] : null);
+		$credit = $this->_brs_num(isset($transaction['credit']) ? $transaction['credit'] : null);
+		if ($debit <= 0 || $credit > 0) {
+			$this->_json(array('success' => false, 'message' => 'Select a debit transaction to find its matching credit'), 400);
+		}
 
 		$entries = $this->db->query(
 			"SELECT brs.*, brs.id AS tidx, accounts.account_name, accounts.account_title
 			 FROM bank_reconciliation_statement brs
 			 LEFT JOIN accounts ON accounts.id = brs.account_id
-			 WHERE brs.trans_date = ? AND brs.account_id = ? AND brs.debit = ?
+			 WHERE brs.trans_date = ? AND brs.account_id = ? AND brs.id <> ?
+			 AND CAST(REPLACE(REPLACE(COALESCE(brs.credit, ''), ',', ''), ' ', '') AS DECIMAL(18,2)) = ?
+			 AND CAST(REPLACE(REPLACE(COALESCE(brs.debit, ''), ',', ''), ' ', '') AS DECIMAL(18,2)) = 0
+			 AND NOT " . $this->_brs_is_tagged_sql('brs') . "
 			 GROUP BY brs.description, brs.id
 			 ORDER BY brs.id ASC",
-			array($transaction['trans_date'], $bank_id, $transaction['credit'])
+			array($transaction['trans_date'], $bank_id, $bank_trans_id, number_format($debit, 2, '.', ''))
 		)->result_array();
 
 		$out = array();
@@ -4960,8 +4968,31 @@ class Accountsapi extends CI_Controller {
 		if ($trans_id <= 0 || $tag_id <= 0) {
 			$this->_json(array('success' => false, 'message' => 'bank_trans_id and tag_id required'), 400);
 		}
+		if ($trans_id === $tag_id) $this->_json(array('success' => false, 'message' => 'Choose a different statement entry'), 400);
+		$this->db->trans_begin();
+		$locked = $this->db->query(
+			'SELECT brs.*, ' . $this->_brs_is_tagged_sql('brs') . ' AS already_tagged FROM bank_reconciliation_statement brs WHERE brs.id IN (?, ?) ORDER BY brs.id FOR UPDATE',
+			array($trans_id, $tag_id)
+		)->result_array();
+		$by_id = array();
+		foreach ($locked as $row) $by_id[(int)$row['id']] = $row;
+		$source = isset($by_id[$trans_id]) ? $by_id[$trans_id] : null;
+		$target = isset($by_id[$tag_id]) ? $by_id[$tag_id] : null;
+		if (!$source || !$target || !empty($source['already_tagged']) || !empty($target['already_tagged']) ||
+			$this->_brs_num($source['debit']) <= 0 || $this->_brs_num($source['credit']) > 0 ||
+			$this->_brs_num($target['credit']) <= 0 || $this->_brs_num($target['debit']) > 0 ||
+			$source['trans_date'] !== $target['trans_date'] ||
+			number_format($this->_brs_num($source['debit']), 2, '.', '') !== number_format($this->_brs_num($target['credit']), 2, '.', '')) {
+			$this->db->trans_rollback();
+			$this->_json(array('success' => false, 'message' => 'Select an untagged matching credit for the same date and amount'), 400);
+		}
 		$this->db->where('id', $trans_id)->update('bank_reconciliation_statement', array('bank_transfer_id' => $tag_id));
 		$this->db->where('id', $tag_id)->update('bank_reconciliation_statement', array('bank_transfer_id' => $trans_id));
+		if (!$this->db->trans_status()) {
+			$this->db->trans_rollback();
+			$this->_json(array('success' => false, 'message' => 'Could not tag bank transfer'), 500);
+		}
+		$this->db->trans_commit();
 		$other = $this->db->query(
 			"SELECT brs.*, accounts.account_name FROM bank_reconciliation_statement brs
 			 LEFT JOIN accounts ON accounts.id = brs.account_id WHERE brs.id = ?",
