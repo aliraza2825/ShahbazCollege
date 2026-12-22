@@ -98,6 +98,7 @@ $myAccess = checkUserAccess();
                                 </div>
                             </div>
                         <div class="form-group"><label class="control-label col-md-3">Course</label><div class="col-md-5"><select class="form-control" name="course_id"><option value="">All courses</option><?php foreach ($courses as $course): ?><option value="<?php echo (int) $course['course_id']; ?>" <?php echo ((int) $this->input->post('course_id') === (int) $course['course_id']) ? 'selected' : ''; ?>><?php echo htmlspecialchars($course['course_name'], ENT_QUOTES, 'UTF-8'); ?></option><?php endforeach; ?></select></div></div>
+                        <div class="form-group"><label class="control-label col-md-3">Department</label><div class="col-md-5"><select class="form-control" name="department_id"><option value="">All departments</option><?php foreach ($departments as $department): ?><option value="<?php echo (int) $department['department_id']; ?>" <?php echo ((int) $this->input->post('department_id') === (int) $department['department_id']) ? 'selected' : ''; ?>><?php echo htmlspecialchars($department['department_name'], ENT_QUOTES, 'UTF-8'); ?></option><?php endforeach; ?></select></div></div>
 </form>
 
                     </div>
@@ -160,7 +161,7 @@ $myAccess = checkUserAccess();
                                         </td>
 
                                         <td>
-                                            <a href="<?php echo site_url().'/tax/all_expenses_details/'.$from_date.'/'.$to_date.'/'.$expense['campus_id'].'/'.$expense['expense_category_id'].'?course_id='.(int)$this->input->post('course_id');?>" target="_blank">
+                                            <a href="<?php echo site_url().'/tax/all_expenses_details/'.$from_date.'/'.$to_date.'/'.$expense['campus_id'].'/'.$expense['expense_category_id'].'?course_id='.(int)$this->input->post('course_id').'&department_id='.(int)$this->input->post('department_id');?>" target="_blank">
                                                 <button type="button" class="btn btn-default"><i class="fa fa-eye"></i> View Details</button>
                                             </a>
                                         </td>

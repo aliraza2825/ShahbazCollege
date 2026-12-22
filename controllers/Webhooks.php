@@ -36,42 +36,9 @@ class Webhooks extends CI_Controller {
         );
         echo json_encode($result);
     }
-    function sendGCM($message, $id,$title,$insert_id) {
-
-        $url = 'https://fcm.googleapis.com/fcm/send';
-        $api_key = 'AAAAiFb3m_A:APA91bGUYX7ggNRcv9tboFgdbwbBNhtYglWmXpMDESLE1QXheIn5h_3BsOiWnh6iX83b-y2yhk88h7SFnUIeuQvZ5GYShuwER6UPfsC3YxDF9Ri7e7ND0R2yAYe07NsfQiE1hd87-t88';
-        $fields = array (
-            'to'        => $id,
-            // 'registration_ids' => array (
-            //         $device_array
-            // ),
-            'data' => array (
-                "title" => $title,
-                "message" => $message,
-                "lead_id" => $insert_id
-            )
-        );
-
-
-        //header includes Content type and api key
-        $headers = array(
-            'Content-Type:application/json',
-            'Authorization:key='.$api_key
-        );
-
-        $ch = curl_init();
-        curl_setopt($ch, CURLOPT_URL, $url);
-        curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($fields));
-        $result = curl_exec($ch);
-        if ($result === FALSE) {
-            die('FCM Send Error: ' . curl_error($ch));
-        }
-        curl_close($ch);
+    private function sendGCM($message, $id, $title, $insert_id) {
+        $this->load->library('Fcm_sender');
+        return $this->fcm_sender->send($id, $title, $message, array('lead_id' => $insert_id));
     }
 
 }

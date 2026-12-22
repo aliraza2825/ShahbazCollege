@@ -46,10 +46,11 @@ class AdminApi extends CI_Controller {
 
         if(count($query)>0){
 
-            $this->db->set(array(
-                'device_id'=>$device_id,
-                'app_version'=>$app_version,
-            ));
+            $loginUpdate = array('app_version' => $app_version);
+            if (is_string($device_id) && trim($device_id) !== '' && $device_id !== 'flutter') {
+                $loginUpdate['device_id'] = $device_id;
+            }
+            $this->db->set($loginUpdate);
             $this->db->where('user_id',$query[0]["user_id"]);
             $this->db->update('users');
 
@@ -259,42 +260,9 @@ class AdminApi extends CI_Controller {
 
             //echo '<pre>'; print_r($device_array); echo '</pre>';
 
-            $url = 'https://fcm.googleapis.com/fcm/send';
-
-            $api_key = 'AAAAFPFaubY:APA91bGaMDgdgA3O8XG_QA6ZJBBPJ_p-eLFW4AgS_S4wDm8-zQWVCy1B_G6fvkci5DOP-06seAlv1fU-DLsX5MujC7Rce0diZWq1GbrU5c0GiCt0rDIqFFX9MuiNpRIAHZ62__sbRhmP';
-
-            $fields = array (
-                'to'        => $device_array[0]["device_id"],
-                // 'registration_ids' => array (
-                //         $device_array
-                // ),
-                'data' => array (
-                    "title" => "Chat Assigned",
-                    "message" => "A chat is assigned to you. Please review it as soon as possible"
-                )
-            );
-
-
-            //header includes Content type and api key
-            $headers = array(
-                'Content-Type:application/json',
-                'Authorization:key='.$api_key
-            );
-
-            $ch = curl_init();
-            curl_setopt($ch, CURLOPT_URL, $url);
-            curl_setopt($ch, CURLOPT_POST, true);
-            curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
-            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
-            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-            curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($fields));
-            $result = curl_exec($ch);
-            if ($result === FALSE) {
-                die('FCM Send Error: ' . curl_error($ch));
+            if (!empty($device_array[0]['device_id'])) {
+                $this->sendGCM('A chat is assigned to you. Please review it as soon as possible', $device_array[0]['device_id'], 'Chat Assigned');
             }
-            curl_close($ch);
-            // echo $result;
 
             $result = array(
                 'status'=>'FOUND',
@@ -338,42 +306,9 @@ class AdminApi extends CI_Controller {
 
             //echo '<pre>'; print_r($device_array); echo '</pre>';
 
-            $url = 'https://fcm.googleapis.com/fcm/send';
-
-            $api_key = 'AAAAFPFaubY:APA91bGaMDgdgA3O8XG_QA6ZJBBPJ_p-eLFW4AgS_S4wDm8-zQWVCy1B_G6fvkci5DOP-06seAlv1fU-DLsX5MujC7Rce0diZWq1GbrU5c0GiCt0rDIqFFX9MuiNpRIAHZ62__sbRhmP';
-
-            $fields = array (
-                'to'        => $device_array[0]["device_id"],
-                // 'registration_ids' => array (
-                //         $device_array
-                // ),
-                'data' => array (
-                    "title" => "Chat Assigned",
-                    "message" => "A chat is assigned to you. Please review it as soon as possible"
-                )
-            );
-
-
-            //header includes Content type and api key
-            $headers = array(
-                'Content-Type:application/json',
-                'Authorization:key='.$api_key
-            );
-
-            $ch = curl_init();
-            curl_setopt($ch, CURLOPT_URL, $url);
-            curl_setopt($ch, CURLOPT_POST, true);
-            curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
-            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
-            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-            curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($fields));
-            $result = curl_exec($ch);
-            if ($result === FALSE) {
-                die('FCM Send Error: ' . curl_error($ch));
+            if (!empty($device_array[0]['device_id'])) {
+                $this->sendGCM('A complaint is assigned to you. Please review it as soon as possible', $device_array[0]['device_id'], 'Complaint Assigned');
             }
-            curl_close($ch);
-            // echo $result;
 
             $result = array(
                 'status'=>'FOUND',
@@ -419,42 +354,9 @@ class AdminApi extends CI_Controller {
 
             //echo '<pre>'; print_r($device_array); echo '</pre>';
 
-            $url = 'https://fcm.googleapis.com/fcm/send';
-
-            $api_key = 'AAAAFPFaubY:APA91bGaMDgdgA3O8XG_QA6ZJBBPJ_p-eLFW4AgS_S4wDm8-zQWVCy1B_G6fvkci5DOP-06seAlv1fU-DLsX5MujC7Rce0diZWq1GbrU5c0GiCt0rDIqFFX9MuiNpRIAHZ62__sbRhmP';
-
-            $fields = array (
-                'to'        => $device_array[0]["device_id"],
-                // 'registration_ids' => array (
-                //         $device_array
-                // ),
-                'data' => array (
-                    "title" => "Chat Assigned",
-                    "message" => "A chat is assigned to you. Please review it as soon as possible"
-                )
-            );
-
-
-            //header includes Content type and api key
-            $headers = array(
-                'Content-Type:application/json',
-                'Authorization:key='.$api_key
-            );
-
-            $ch = curl_init();
-            curl_setopt($ch, CURLOPT_URL, $url);
-            curl_setopt($ch, CURLOPT_POST, true);
-            curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
-            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
-            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-            curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($fields));
-            $result = curl_exec($ch);
-            if ($result === FALSE) {
-                die('FCM Send Error: ' . curl_error($ch));
+            if (!empty($device_array[0]['device_id'])) {
+                $this->sendGCM('Your complaint has received a reply.', $device_array[0]['device_id'], 'Complaint Reply');
             }
-            curl_close($ch);
-            // echo $result;
 
             $result = array(
                 'status'=>'FOUND',
@@ -505,54 +407,13 @@ class AdminApi extends CI_Controller {
 
             //echo '<pre>'; print_r($device_array); echo '</pre>';
 
-            $url = 'https://fcm.googleapis.com/fcm/send';
-
-            $api_key = 'AAAAFPFaubY:APA91bGaMDgdgA3O8XG_QA6ZJBBPJ_p-eLFW4AgS_S4wDm8-zQWVCy1B_G6fvkci5DOP-06seAlv1fU-DLsX5MujC7Rce0diZWq1GbrU5c0GiCt0rDIqFFX9MuiNpRIAHZ62__sbRhmP';
-
-            if ($status==2){
-                $fields = array (
-                    'to'        => $device_array[0]["device_id"],
-                    // 'registration_ids' => array (
-                    //         $device_array
-                    // ),
-                    'data' => array (
-                        "title" => "Admission Rejected",
-                        "message" => "Your admission application rejected. Please review your application and you can resubmit your application"
-                    )
-                );
-            } else if ($status==3){
-                $fields = array (
-                    'to'        => $device_array[0]["device_id"],
-                    // 'registration_ids' => array (
-                    //         $device_array
-                    // ),
-                    'data' => array (
-                        "title" => "Admission Successfully",
-                        "message" => "Your admission application successfully approved. You can now pay your registration fees to continue"
-                    )
-                );
+            if (!empty($device_array[0]['device_id'])) {
+                if ($status == 2) {
+                    $this->sendGCM('Your admission application rejected. Please review your application and you can resubmit your application', $device_array[0]['device_id'], 'Admission Rejected');
+                } elseif ($status == 3) {
+                    $this->sendGCM('Your admission application successfully approved. You can now pay your registration fees to continue', $device_array[0]['device_id'], 'Admission Successfully');
+                }
             }
-
-            //header includes Content type and api key
-            $headers = array(
-                'Content-Type:application/json',
-                'Authorization:key='.$api_key
-            );
-
-            $ch = curl_init();
-            curl_setopt($ch, CURLOPT_URL, $url);
-            curl_setopt($ch, CURLOPT_POST, true);
-            curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
-            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
-            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-            curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($fields));
-            $result = curl_exec($ch);
-            if ($result === FALSE) {
-                die('FCM Send Error: ' . curl_error($ch));
-            }
-            curl_close($ch);
-            // echo $result;
 
             $result = array(
                 'status'=>'FOUND',
@@ -2669,13 +2530,15 @@ WHERE user_id = '".$user_id."' GROUP BY time";
         $campuses = $this->db->get()->result_array();
         $categories = $this->db->get_where('expense_category', "has_sub = 0 and status = 'active'")->result_array();
         $courses = $this->db->select('course_id, course_name, campus_ids')->order_by('course_name', 'ASC')->get('courses')->result_array();
+        $departments = $this->db->select('department_id, department_name')->order_by('department_name', 'ASC')->get('departments')->result_array();
         $result = array(
             'status'=>'SUCCESS',
             'response_code'=>'1',
             'message'=>'Found',
             'categories'=>$categories,
             'campuses'=>$campuses,
-            'courses'=>$courses
+            'courses'=>$courses,
+            'departments'=>$departments
         );
         echo json_encode($result);
     }
@@ -2854,6 +2717,8 @@ WHERE user_id = '".$user_id."' GROUP BY time";
         $campus_id              =$this->input->post('campus_id');
         $amount              =$this->input->post('amount');
         $course_id = (int) $this->input->post('course_id');
+        $department_id = (int) $this->input->post('department_id');
+        if ($department_id > 0 && !$this->db->get_where('departments', array('department_id' => $department_id))->row_array()) { echo json_encode(array('response_code'=>'0', 'message'=>'Invalid department.')); return; }
         if ($course_id > 0 && !$this->expense_request_course_valid($course_id, $campus_id)) {
             echo json_encode(array('status'=>'FOUND', 'response_code'=>'0', 'message'=>'Select a course offered at the selected campus.'));
             return;
@@ -2862,6 +2727,7 @@ WHERE user_id = '".$user_id."' GROUP BY time";
         $this->db->set('expense_category_id',$expense_category_id);
         $this->db->set('campus_id',$campus_id);
         if ($course_id > 0) $this->db->set('course_id', $course_id);
+        if ($department_id > 0) $this->db->set('department_id', $department_id);
         $this->db->set('title',$title);
         $this->db->set('description',$description);
         $this->db->set('amount',$amount);
@@ -2912,12 +2778,13 @@ WHERE user_id = '".$user_id."' GROUP BY time";
         (select concat(first_name,' ',last_name) from users where users.user_id = expense_request.approval_second_by) as second_approved_user,
         campuses.campus_name as campus_id, 
         campuses.campus_id as camp_id,
-        courses.course_name as course_name");
+        courses.course_name as course_name, departments.department_name as department_name");
 
     $this->db->from("expense_request");
     $this->db->join("expense_category", "expense_category.expense_category_id = expense_request.expense_category_id");
     $this->db->join("campuses", "campuses.campus_id = expense_request.campus_id");
     $this->db->join("courses", "courses.course_id = expense_request.course_id", "left");
+    $this->db->join("departments", "departments.department_id = expense_request.department_id", "left");
     $this->db->where("expense_request.created_at >=", date('Y-m-d', strtotime('-20 days')) . " 00:00:00");
 
     $this->db->group_start();
@@ -3032,13 +2899,16 @@ WHERE user_id = '".$user_id."' GROUP BY time";
         $campus_id              =$this->input->post('campus_id');
         $amount                 =$this->input->post('amount');
         $course_id = (int) $this->input->post('course_id');
+        $department_input = $this->input->post('department_id');
+        $department_id = (int) $department_input;
+        if ($department_id > 0 && !$this->db->get_where('departments', array('department_id' => $department_id))->row_array()) { echo json_encode(array('response_code'=>'0', 'message'=>'Invalid department.')); return; }
         $existing = $this->db->get_where('expense_request', array('id' => (int) $this->input->post('expense_id')))->row_array();
         if (!$existing) {
             echo json_encode(array('status'=>'FOUND', 'response_code'=>'0', 'message'=>'Expense request not found.'));
             return;
         }
         $old_course_id = !empty($existing['course_id']) ? (int) $existing['course_id'] : 0;
-        $selected_course_id = $course_id > 0 ? $course_id : $old_course_id;
+        $selected_course_id = $this->input->post('course_id') !== null ? $course_id : $old_course_id;
         if ($selected_course_id > 0 && ($selected_course_id !== $old_course_id || (int) $campus_id !== (int) $existing['campus_id']) && !$this->expense_request_course_valid($selected_course_id, $campus_id)) {
             echo json_encode(array('status'=>'FOUND', 'response_code'=>'0', 'message'=>'Select a course offered at the selected campus.'));
             return;
@@ -3046,7 +2916,8 @@ WHERE user_id = '".$user_id."' GROUP BY time";
 
         $this->db->set('expense_category_id',$expense_category_id);
         $this->db->set('campus_id',$campus_id);
-        if ($course_id > 0) $this->db->set('course_id', $course_id);
+        if ($this->input->post('course_id') !== null) $this->db->set('course_id', $course_id > 0 ? $course_id : null);
+        if ($department_input !== null) $this->db->set('department_id', $department_id > 0 ? $department_id : null);
         $this->db->set('title',$title);
         $this->db->set('description',$description);
         $this->db->set('amount',$amount);
@@ -3125,6 +2996,7 @@ WHERE user_id = '".$user_id."' GROUP BY time";
 
         if ($exp_request) {
             $this->db->set('campus_id', $exp_request->campus_id);
+            if (!empty($exp_request->department_id)) $this->db->set('department_id', (int) $exp_request->department_id);
             if ($course_id > 0) $this->db->set('course_id', $course_id);
             $this->db->set('expense_category_id', $exp_request->expense_category_id);
             $this->db->set('title', $exp_request->title);
@@ -3232,6 +3104,7 @@ WHERE user_id = '".$user_id."' GROUP BY time";
 
                     if ($exp_request) {
                         $this->db->set('campus_id', $exp_request->campus_id);
+                        if (!empty($exp_request->department_id)) $this->db->set('department_id', (int) $exp_request->department_id);
                         if ($course_id > 0) $this->db->set('course_id', $course_id);
                         $this->db->set('expense_category_id', $exp_request->expense_category_id);
                         $this->db->set('title', $exp_request->title);
@@ -3290,47 +3163,17 @@ WHERE user_id = '".$user_id."' GROUP BY time";
         }
     }
 
-    function sendGCM($message, $id,$title) {
-
-        $url = 'https://fcm.googleapis.com/fcm/send';
-        $api_key = 'AAAAFPFaubY:APA91bGaMDgdgA3O8XG_QA6ZJBBPJ_p-eLFW4AgS_S4wDm8-zQWVCy1B_G6fvkci5DOP-06seAlv1fU-DLsX5MujC7Rce0diZWq1GbrU5c0GiCt0rDIqFFX9MuiNpRIAHZ62__sbRhmP';
-        $fields = array (
-            'to'        => $id,
-            // 'registration_ids' => array (
-            //         $device_array
-            // ),
-            'data' => array (
-                "title" => $title,
-                "message" => $message
-            )
-        );
-
-
-        //header includes Content type and api key
-        $headers = array(
-            'Content-Type:application/json',
-            'Authorization:key='.$api_key
-        );
-
-        $ch = curl_init();
-        curl_setopt($ch, CURLOPT_URL, $url);
-        curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($fields));
-        $result = curl_exec($ch);
-        if ($result === FALSE) {
-            die('FCM Send Error: ' . curl_error($ch));
-        }
-        curl_close($ch);
+    private function sendGCM($message, $id, $title) {
+        $this->load->library('Fcm_sender');
+        return $this->fcm_sender->send($id, $title, $message);
     }
 
     public function insert_adv_expense_request() {
 
         $course_id = (int) $this->input->post('course_id');
         $campus_id = (int) $this->input->post('campus_id');
+        $department_id = (int) $this->input->post('department_id');
+        if ($department_id > 0 && !$this->db->get_where('departments', array('department_id' => $department_id))->row_array()) { echo json_encode(array('response_code'=>'0', 'message'=>'Invalid department.')); return; }
         if ($course_id > 0) {
             $course = $this->db->get_where('courses', array('course_id' => $course_id))->row_array();
             if (!$course || !in_array((string)$campus_id, array_map('trim', explode(',', (string)$course['campus_ids'])), true)) {
@@ -3389,6 +3232,7 @@ WHERE user_id = '".$user_id."' GROUP BY time";
                 $this->db->set('weather', $weather);
                 $this->db->set('campus_id', $campus_id);
                 if ($course_id > 0) $this->db->set('course_id', $course_id);
+                if ($department_id > 0) $this->db->set('department_id', $department_id);
                 $this->db->set('created_by', $created_by);
                 $this->db->set('created_at', date("Y-m-d H:i:s"));
                 if ($vehicle_no == "Flax" || $vehicle_no == "Banner")
@@ -3401,6 +3245,7 @@ WHERE user_id = '".$user_id."' GROUP BY time";
                     }else {
                         $this->db->set('campus_id', $campus_id);
                         if ($course_id > 0) $this->db->set('course_id', $course_id);
+                        if ($department_id > 0) $this->db->set('department_id', $department_id);
                         $this->db->set('expense_category_id', "120");
                         $this->db->set('title', "Advertisement Expense for Ricksaw");
                         $this->db->set('date', date('Y-m-d'));

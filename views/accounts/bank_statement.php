@@ -606,14 +606,15 @@
                                 </div>
                             </div>
                         <div class="form-group">
-                            <label class="col-md-3 control-label">Course <span class="required">*</span></label>
-                            <div class="col-md-9"><select class="form-control" name="course_id" id="account_expense_course" required>
+                            <label class="col-md-3 control-label">Course</label>
+                            <div class="col-md-9"><select class="form-control" name="course_id" id="account_expense_course">
                                 <option value="">Select course</option>
                                 <?php foreach ($expense_courses as $course): ?>
                                 <option value="<?php echo (int) $course['course_id']; ?>" data-campuses="<?php echo htmlspecialchars($course['campus_ids'], ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($course['course_name'], ENT_QUOTES, 'UTF-8'); ?></option>
                                 <?php endforeach; ?>
                             </select></div>
                         </div>
+                        <div class="form-group"><label class="col-md-3 control-label">Department</label><div class="col-md-9"><select class="form-control" name="department_id"><option value="">Select department</option><?php foreach ($expense_departments as $department): ?><option value="<?php echo (int) $department['department_id']; ?>"><?php echo htmlspecialchars($department['department_name'], ENT_QUOTES, 'UTF-8'); ?></option><?php endforeach; ?></select></div></div>
                         <div class="form-group exp_details">
                             <div class="exp_cats">
                                 <div class="form-group" style="margin-top: 5px;"  id="div-0">

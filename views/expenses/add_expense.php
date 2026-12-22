@@ -56,15 +56,21 @@
                                     </div>
 
                                     <div class="form-group">
-                                        <label class="col-md-3 control-label">Course <span class="required">*</span></label>
+                                        <label class="col-md-3 control-label">Course</label>
                                         <div class="col-md-5">
-                                            <select class="form-control" name="course_id" id="expense_course_id" required>
+                                            <select class="form-control" name="course_id" id="expense_course_id">
                                                 <option value="">Select course</option>
                                                 <?php foreach ($courses as $course): ?>
                                                 <option value="<?php echo (int) $course['course_id']; ?>" data-campuses="<?php echo htmlspecialchars($course['campus_ids'], ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($course['course_name'], ENT_QUOTES, 'UTF-8'); ?></option>
                                                 <?php endforeach; ?>
                                             </select>
                                         </div>
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="col-md-3 control-label">Department</label>
+                                        <div class="col-md-5"><select class="form-control" name="department_id"><option value="">Select department</option>
+                                        <?php foreach ($departments as $department): ?><option value="<?php echo (int) $department['department_id']; ?>"><?php echo htmlspecialchars($department['department_name'], ENT_QUOTES, 'UTF-8'); ?></option><?php endforeach; ?>
+                                        </select></div>
                                     </div>
                                     <div class="exp_details">
                                         <div class="exp_cats">

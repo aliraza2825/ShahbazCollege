@@ -288,6 +288,7 @@ class Tax extends CI_Controller {
 	public function expense_report_college_headwise()
     {
         $data['courses'] = $this->db->select('course_id, course_name')->order_by('course_name')->get('courses')->result_array();
+        $data['departments'] = $this->db->select('department_id, department_name')->order_by('department_name')->get('departments')->result_array();
         $access = checkUserAccess();
         $campus_ids = @explode(',',$access[0]['campus_ids']);
         $data['campuses'] = $this->db->where_in( array('campus_id'=>$campus_ids))->get('campuses')->result_array();
@@ -313,6 +314,7 @@ class Tax extends CI_Controller {
             $this->db->where_in('expenses.expense_category_id',$this->input->post('categories'));
             $this->db->where_in('expenses.campus_id',$this->input->post('campus_ids'));
             if ((int) $this->input->post('course_id') > 0) $this->db->where('expenses.course_id', (int) $this->input->post('course_id'));
+            if ((int) $this->input->post('department_id') > 0) $this->db->where('expenses.department_id', (int) $this->input->post('department_id'));
             $this->db->group_by('expenses.campus_id,expenses.expense_category_id');
             $data['expenses']=$this->db->get()->result_array();
 
@@ -356,6 +358,7 @@ class Tax extends CI_Controller {
             $this->db->join('campuses', 'campuses.campus_id=expenses.campus_id', 'inner');
             $this->db->where(array('expenses.date >=' => $from_date, 'expenses.date <=' => $to_date, 'expenses.campus_id' => $campus_id, 'expenses.expense_category_id' => $category_id));
             if ((int) $this->input->get('course_id') > 0) $this->db->where('expenses.course_id', (int) $this->input->get('course_id'));
+            if ((int) $this->input->get('department_id') > 0) $this->db->where('expenses.department_id', (int) $this->input->get('department_id'));
             $data['expenses'] = $this->db->get()->result_array();
         }
         elseif($paid_type=='cash')
@@ -374,6 +377,7 @@ class Tax extends CI_Controller {
             }
             $this->db->where(array('expenses.campus_id'=>$campus_id, 'expenses.expense_category_id'=>$category_id));
             if ((int) $this->input->get('course_id') > 0) $this->db->where('expenses.course_id', (int) $this->input->get('course_id'));
+            if ((int) $this->input->get('department_id') > 0) $this->db->where('expenses.department_id', (int) $this->input->get('department_id'));
             $this->db->where('expenses.paid_type','cash');
             $data['expenses'] = $this->db->get()->result_array();
         }
@@ -394,6 +398,7 @@ class Tax extends CI_Controller {
             }
             $this->db->where(array('expenses.campus_id'=>$campus_id, 'expenses.expense_category_id'=>$category_id));
             if ((int) $this->input->get('course_id') > 0) $this->db->where('expenses.course_id', (int) $this->input->get('course_id'));
+            if ((int) $this->input->get('department_id') > 0) $this->db->where('expenses.department_id', (int) $this->input->get('department_id'));
             $this->db->where('expenses.paid_type','bank');
             $data['expenses'] = $this->db->get()->result_array();
         }
@@ -413,6 +418,7 @@ class Tax extends CI_Controller {
             }
             $this->db->where(array('expenses.campus_id'=>$campus_id, 'expenses.expense_category_id'=>$category_id));
             if ((int) $this->input->get('course_id') > 0) $this->db->where('expenses.course_id', (int) $this->input->get('course_id'));
+            if ((int) $this->input->get('department_id') > 0) $this->db->where('expenses.department_id', (int) $this->input->get('department_id'));
             $this->db->where('expenses.paid_type','cash');
             $array1 = $this->db->get()->result_array();
 
@@ -431,6 +437,7 @@ class Tax extends CI_Controller {
             }
             $this->db->where(array('expenses.campus_id'=>$campus_id, 'expenses.expense_category_id'=>$category_id));
             if ((int) $this->input->get('course_id') > 0) $this->db->where('expenses.course_id', (int) $this->input->get('course_id'));
+            if ((int) $this->input->get('department_id') > 0) $this->db->where('expenses.department_id', (int) $this->input->get('department_id'));
             $this->db->where('expenses.paid_type','bank');
             $array2 = $this->db->get()->result_array();
 
@@ -450,6 +457,7 @@ class Tax extends CI_Controller {
 	public function expense_report_headwise()
     {
         $data['courses'] = $this->db->select('course_id, course_name')->order_by('course_name')->get('courses')->result_array();
+        $data['departments'] = $this->db->select('department_id, department_name')->order_by('department_name')->get('departments')->result_array();
         $access = checkUserAccess();
         $campus_ids = @explode(',',$access[0]['campus_ids']);
         $data['campuses'] = $this->db->where_in( array('campus_id'=>$campus_ids))->get('campuses')->result_array();
@@ -714,6 +722,7 @@ class Tax extends CI_Controller {
         $this->db->where(array('expenses.date>='=>$from_date, 'expenses.date<='=>$to_date));
         $this->db->where_in('expenses.expense_category_id', getExpenseCategories((int) $category_id));
         if ((int) $this->input->get('course_id') > 0) $this->db->where('expenses.course_id', (int) $this->input->get('course_id'));
+        if ((int) $this->input->get('department_id') > 0) $this->db->where('expenses.department_id', (int) $this->input->get('department_id'));
 		$this->db->where_in('expenses.campus_id',explode(',',$campus_ids));
 		$this->db->group_by('expenses.campus_id,expenses.expense_category_id');
         $data['expenses'] = $this->db->get()->result_array();

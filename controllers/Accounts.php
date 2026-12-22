@@ -1120,6 +1120,7 @@ class Accounts extends CI_Controller {
         $this->db->from('campuses');
         $data['allcampuses'] = $this->db->get()->result_array();
         $data['expense_courses'] = $this->db->select('course_id, course_name, campus_ids')->order_by('course_name')->get('courses')->result_array();
+        $data['expense_departments'] = $this->db->select('department_id, department_name')->order_by('department_name')->get('departments')->result_array();
 
 
         $data['categories'] = $this->db->get_where('expense_category', "sub_of is NULL")->result_array();
@@ -1381,7 +1382,7 @@ class Accounts extends CI_Controller {
         $course_id = (int) $this->input->post('course_id');
         $course = $this->db->get_where('courses', array('course_id' => $course_id))->row_array();
         $course_campuses = $course ? array_map('trim', explode(',', (string) $course['campus_ids'])) : array();
-        if (!$course || !in_array((string) $campus_id, $course_campuses, true)) {
+        if ($course_id > 0 && (!$course || !in_array((string) $campus_id, $course_campuses, true))) {
             $this->output->set_status_header(400)->set_output('Select a course offered at the selected campus.');
             return;
         }
@@ -1421,8 +1422,11 @@ class Accounts extends CI_Controller {
         $exp_cat = $this->input->post('expense_category_id');
         $exp_cat =$exp_cat[count($exp_cat)-1];
 
+        $department_id = (int) $this->input->post('department_id');
+        if ($department_id > 0 && !$this->db->get_where('departments', array('department_id' => $department_id))->row_array()) { $this->output->set_status_header(400)->set_output('Invalid department.'); return; }
         $this->db->set('campus_id',$this->input->post('ac_campus_id'));
-        $this->db->set('course_id', $course_id);
+        $this->db->set('course_id', $course_id ?: null);
+        $this->db->set('department_id', $department_id ?: null);
         $this->db->set('expense_category_id',$exp_cat);
         $this->db->set('title',$this->input->post('title'));
         $this->db->set('date',date('Y-m-d'));

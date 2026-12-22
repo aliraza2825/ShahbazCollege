@@ -27,6 +27,7 @@ class Tax_service {
             'accounts' => $accounts,
             'campuses' => $campuses,
             'courses' => $this->ci->db->select('course_id, course_name, campus_ids')->order_by('course_name')->get('courses')->result_array(),
+            'departments' => $this->ci->db->select('department_id, department_name')->order_by('department_name')->get('departments')->result_array(),
             'head_categories' => $head_categories,
             'leaf_categories' => $leaf_categories,
         );
@@ -151,7 +152,7 @@ class Tax_service {
         );
     }
 
-    public function expense_college_report($from_date, $to_date, $campus_ids, $category_ids, $course_id = 0)
+    public function expense_college_report($from_date, $to_date, $campus_ids, $category_ids, $course_id = 0, $department_id = 0)
     {
         if (!$from_date || !$to_date) {
             return array('success' => false, 'message' => 'Date range required');
@@ -171,6 +172,7 @@ class Tax_service {
         $this->ci->db->where_in('expenses.expense_category_id', $category_ids);
         $this->ci->db->where_in('expenses.campus_id', $campus_ids);
         if ((int) $course_id > 0) $this->ci->db->where('expenses.course_id', (int) $course_id);
+        if ((int) $department_id > 0) $this->ci->db->where('expenses.department_id', (int) $department_id);
         $this->ci->db->group_by('expenses.campus_id,expenses.expense_category_id');
         $rows = $this->ci->db->get()->result_array();
         return array(
@@ -179,7 +181,7 @@ class Tax_service {
         );
     }
 
-    public function expense_headwise_report($from_date, $to_date, $campus_ids, $date_type = 'actual_date', $campus_filter = null, $category_filter = null, $course_id = 0)
+    public function expense_headwise_report($from_date, $to_date, $campus_ids, $date_type = 'actual_date', $campus_filter = null, $category_filter = null, $course_id = 0, $department_id = 0)
     {
         if (!$from_date || !$to_date) {
             return array('success' => false, 'message' => 'Date range required');
@@ -205,10 +207,10 @@ class Tax_service {
 
         $rows = array();
         foreach ($categories as $category) {
-            $bank = (float) getBankExpense($category['expense_category_id'], $from_date, $to_date, $date_type, $campus_ids_str, $course_id);
-            $cash = (float) getCashExpense($category['expense_category_id'], $from_date, $to_date, $date_type, $campus_ids_str, $course_id);
-            $untagged = (float) notTaggedBankExpenses($category['expense_category_id'], $from_date, $to_date, $date_type, $campus_ids_str, $course_id);
-            $total = (float) getBothExpense($category['expense_category_id'], $from_date, $to_date, $date_type, $campus_ids_str, $course_id);
+            $bank = (float) getBankExpense($category['expense_category_id'], $from_date, $to_date, $date_type, $campus_ids_str, $course_id, $department_id);
+            $cash = (float) getCashExpense($category['expense_category_id'], $from_date, $to_date, $date_type, $campus_ids_str, $course_id, $department_id);
+            $untagged = (float) notTaggedBankExpenses($category['expense_category_id'], $from_date, $to_date, $date_type, $campus_ids_str, $course_id, $department_id);
+            $total = (float) getBothExpense($category['expense_category_id'], $from_date, $to_date, $date_type, $campus_ids_str, $course_id, $department_id);
             $rows[] = array(
                 'expense_category_id' => $category['expense_category_id'],
                 'name' => $category['name'],

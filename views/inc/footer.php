@@ -4940,6 +4940,7 @@ endif?>
             var from_date = jQuery('.from_date').val();
             var to_date = jQuery('.to_date').val();
             var course_id = jQuery('#advertising_course').val();
+            var department_id = jQuery('#advertising_department').val();
             
             if(from_date!='' && to_date!='')
             {
@@ -4950,7 +4951,8 @@ endif?>
                     data: {
                         from_date : from_date,
                         to_date : to_date,
-                        course_id : course_id
+                        course_id : course_id,
+                        department_id : department_id
                     },
                     beforeSend: function(){
                         jQuery('.advertising_expense_body').empty();

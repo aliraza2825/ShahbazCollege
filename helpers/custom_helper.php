@@ -2076,31 +2076,31 @@ function Print_tax_expenses($exp_id,$index,$html = "",$campus_id = NULL,$from_da
         if ($exp_cat['has_sub']== "0"){
             echo "<tr class='treegrid-$newindex treegrid-parent-$index'><td>$name</td>
                     <td>
-                    ".getBankExpense($id,$from_date,$to_date,$date_type,$campus_ids,(int)$ci->input->post('course_id'))."
+                    ".getBankExpense($id,$from_date,$to_date,$date_type,$campus_ids,(int)$ci->input->post('course_id'),(int)$ci->input->post('department_id'))."
                     </td>
                     <td>
-                    ".getCashExpense($id,$from_date,$to_date,$date_type,$campus_ids,(int)$ci->input->post('course_id'))."
+                    ".getCashExpense($id,$from_date,$to_date,$date_type,$campus_ids,(int)$ci->input->post('course_id'),(int)$ci->input->post('department_id'))."
                     </td>
                     <td>
-                    ".notTaggedBankExpenses($id,$from_date,$to_date,$date_type,$campus_ids,(int)$ci->input->post('course_id'))."
+                    ".notTaggedBankExpenses($id,$from_date,$to_date,$date_type,$campus_ids,(int)$ci->input->post('course_id'),(int)$ci->input->post('department_id'))."
                     </td>
                     <td>
-                    ".getBothExpense($id,$from_date,$to_date,$date_type,$campus_ids,(int)$ci->input->post('course_id'))."
+                    ".getBothExpense($id,$from_date,$to_date,$date_type,$campus_ids,(int)$ci->input->post('course_id'),(int)$ci->input->post('department_id'))."
                     </td>
                   </tr>";
         }else{
             echo "<tr class='treegrid-$newindex treegrid-parent-$index expanded'><td>$name</td>
                     <td>
-                    ".getBankExpense($id,$from_date,$to_date,$date_type,$campus_ids,(int)$ci->input->post('course_id'))."
+                    ".getBankExpense($id,$from_date,$to_date,$date_type,$campus_ids,(int)$ci->input->post('course_id'),(int)$ci->input->post('department_id'))."
                     </td>
                     <td>
-                    ".getCashExpense($id,$from_date,$to_date,$date_type,$campus_ids,(int)$ci->input->post('course_id'))."
+                    ".getCashExpense($id,$from_date,$to_date,$date_type,$campus_ids,(int)$ci->input->post('course_id'),(int)$ci->input->post('department_id'))."
                     </td>
                     <td>
-                    ".notTaggedBankExpenses($id,$from_date,$to_date,$date_type,$campus_ids,(int)$ci->input->post('course_id'))."
+                    ".notTaggedBankExpenses($id,$from_date,$to_date,$date_type,$campus_ids,(int)$ci->input->post('course_id'),(int)$ci->input->post('department_id'))."
                     </td>
                     <td>
-                    ".getBothExpense($id,$from_date,$to_date,$date_type,$campus_ids,(int)$ci->input->post('course_id'))."
+                    ".getBothExpense($id,$from_date,$to_date,$date_type,$campus_ids,(int)$ci->input->post('course_id'),(int)$ci->input->post('department_id'))."
                     </td>
                   </tr>";
             $as = Print_tax_expenses($id,$newindex,$html,$campus_id,$from_date,$to_date,$date_type,$campus_ids);
@@ -2160,7 +2160,7 @@ function getExpenseCategories($expense_category_id)
 }
 
 
-function getBankExpense($category_id,$from_date,$to_date,$date_type,$campus_ids,$course_id = 0)
+function getBankExpense($category_id,$from_date,$to_date,$date_type,$campus_ids,$course_id = 0,$department_id = 0)
 {
     $ci =& get_instance();
 
@@ -2177,6 +2177,7 @@ function getBankExpense($category_id,$from_date,$to_date,$date_type,$campus_ids,
     $ci->db->where_in('expenses.expense_category_id',$expense_categories);
     $ci->db->where_in('expenses.campus_id',explode(',',$campus_ids));
     if ((int) $course_id > 0) $ci->db->where('expenses.course_id', (int) $course_id);
+    if ((int) $department_id > 0) $ci->db->where('expenses.department_id', (int) $department_id);
     if($date_type=='actual_date')
     {
         $ci->db->where(array('bank_reconciliation_statement.trans_date>='=>$from_date, 'bank_reconciliation_statement.trans_date<='=>$to_date));
@@ -2205,6 +2206,7 @@ function getBankExpense($category_id,$from_date,$to_date,$date_type,$campus_ids,
     $ci->db->where_in('expenses.expense_category_id',$expense_categories);
     $ci->db->where_in('expenses.campus_id',explode(',',$campus_ids));
     if ((int) $course_id > 0) $ci->db->where('expenses.course_id', (int) $course_id);
+    if ((int) $department_id > 0) $ci->db->where('expenses.department_id', (int) $department_id);
         $ci->db->where(array('expenses.date>='=>$from_date, 'expenses.date<='=>$to_date));
     
     $ci->db->where('expenses.paid_type','bank');
@@ -2218,7 +2220,7 @@ function getBankExpense($category_id,$from_date,$to_date,$date_type,$campus_ids,
     return $total;
 }
 
-function notTaggedBankExpenses($category_id,$from_date,$to_date,$date_type,$campus_ids,$course_id = 0)
+function notTaggedBankExpenses($category_id,$from_date,$to_date,$date_type,$campus_ids,$course_id = 0,$department_id = 0)
 {
     $ci =& get_instance();
 
@@ -2229,6 +2231,7 @@ function notTaggedBankExpenses($category_id,$from_date,$to_date,$date_type,$camp
     $query = 'SELECT SUM(e.amount) as total_amount FROM expenses as e LEFT JOIN bank_reconciliation_statement as s ON e.expense_id=s.expense_id WHERE e.paid_type="bank" AND e.date>="'.$from_date.'" AND e.date<="'.$to_date.'" AND e.expense_category_id IN ('.implode(',',$expense_categories).') AND e.campus_id IN ('.$campus_ids.') AND e.council_exam_no="" AND s.id IS NULL';
 
     if ((int) $course_id > 0) $query .= ' AND e.course_id = ' . (int) $course_id;
+    if ((int) $department_id > 0) $query .= ' AND e.department_id = ' . (int) $department_id;
     $notTaggedExpenses = $ci->db->query($query)->result_array();
 
     $total += @$notTaggedExpenses[0]['total_amount'];
@@ -2236,17 +2239,17 @@ function notTaggedBankExpenses($category_id,$from_date,$to_date,$date_type,$camp
     return $total;
 }
 
-function getBothExpense($category_id,$from_date,$to_date,$date_type,$campus_ids,$course_id = 0)
+function getBothExpense($category_id,$from_date,$to_date,$date_type,$campus_ids,$course_id = 0,$department_id = 0)
 {
-    $bankExpense = getBankExpense($category_id,$from_date,$to_date,$date_type,$campus_ids,$course_id);
-    $cashExpense = getCashExpense($category_id,$from_date,$to_date,$date_type,$campus_ids,$course_id);
-    $notTaggedExpense = notTaggedBankExpenses($category_id,$from_date,$to_date,$date_type,$campus_ids,$course_id);
+    $bankExpense = getBankExpense($category_id,$from_date,$to_date,$date_type,$campus_ids,$course_id,$department_id);
+    $cashExpense = getCashExpense($category_id,$from_date,$to_date,$date_type,$campus_ids,$course_id,$department_id);
+    $notTaggedExpense = notTaggedBankExpenses($category_id,$from_date,$to_date,$date_type,$campus_ids,$course_id,$department_id);
 
     $bothExpenses = $bankExpense+$cashExpense+$notTaggedExpense;
     return $bothExpenses;
 }
 
-function getCashExpense($category_id,$from_date,$to_date,$date_type,$campus_ids,$course_id = 0)
+function getCashExpense($category_id,$from_date,$to_date,$date_type,$campus_ids,$course_id = 0,$department_id = 0)
 {
     $ci =& get_instance();
 
@@ -2273,6 +2276,7 @@ function getCashExpense($category_id,$from_date,$to_date,$date_type,$campus_ids,
     $ci->db->where_in('expenses.expense_category_id',$expense_categories);
     $ci->db->where_in('expenses.campus_id',explode(',',$campus_ids));
     if ((int) $course_id > 0) $ci->db->where('expenses.course_id', (int) $course_id);
+    if ((int) $department_id > 0) $ci->db->where('expenses.department_id', (int) $department_id);
     //$ci->db->group_by('expenses.expense_category_id,expenses.paid_type');
     $cash_expenses = $ci->db->get()->result_array();
 
@@ -2556,13 +2560,13 @@ function getSubProducts($course_id){
     }
 }
 
-function get_inner_expenses($cat,$from_date,$to_date,$campus_id,$course_id = 0){
+function get_inner_expenses($cat,$from_date,$to_date,$campus_id,$course_id = 0,$department_id = 0){
     $total = 0;
     $ci =& get_instance();
     $sub_heads = $ci->db->get_where("expense_category","sub_of = '".$cat['expense_category_id']."'")->result_array();
     foreach ($sub_heads as $sub_head) {
         if ($sub_head['has_sub'] == 1) {
-            $total += get_inner_expenses($sub_head,$from_date,$to_date,$campus_id,$course_id);
+            $total += get_inner_expenses($sub_head,$from_date,$to_date,$campus_id,$course_id,$department_id);
         } else {
             $ci->db->select('sum(expenses.amount) as total_amount,campuses.campus_id,campuses.campus_name,expense_category.name,expense_category.expense_category_id');
             $ci->db->from('expenses');
@@ -2572,6 +2576,7 @@ function get_inner_expenses($cat,$from_date,$to_date,$campus_id,$course_id = 0){
             $ci->db->where('expenses.expense_category_id', $sub_head['expense_category_id']);
             $ci->db->where('expenses.campus_id', $campus_id);
             if ((int) $course_id > 0) $ci->db->where('expenses.course_id', (int) $course_id);
+            if ((int) $department_id > 0) $ci->db->where('expenses.department_id', (int) $department_id);
             $ci->db->group_by('expenses.campus_id,expenses.expense_category_id');
             $exp_data = $ci->db->get()->row();
             if ($exp_data) {

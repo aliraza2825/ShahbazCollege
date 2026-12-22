@@ -894,36 +894,14 @@ INNER JOIN student_docs ON student_docs.application_id = admission_applications.
                 array_push($ids, $device['device_id']);
             }
 
-            $url = 'https://fcm.googleapis.com/fcm/send';
-            $api_key = 'AAAAfu40qOo:APA91bFcwpeC0XC_xOV9jk3URK3J9tLLEzhiXCKNuEMUenRzN-zs0tuWURq0Jt5oimw1ldYPZSkKO8S8pY4CvNAqO7rpQt1l7TQ7k0ERxndOR3PsPx3Hk2xP0KrdtD0XSpvroJIZ9ywT';
-            $fields = array (
-                // 'to'        => $device_array[0]["device_id"],
-                'registration_ids' => $ids,
-                'data' => array (
-                    "title" => "$first_name $last_name Submitted Application",
-                    "message" => "An admission application from $first_name $last_name. Please Review it."
-                )
-            );
-
-            //header includes Content type and api key
-            $headers = array(
-                'Content-Type:application/json',
-                'Authorization:key='.$api_key
-            );
-
-            $ch = curl_init();
-            curl_setopt($ch, CURLOPT_URL, $url);
-            curl_setopt($ch, CURLOPT_POST, true);
-            curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
-            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
-            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-            curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($fields));
-            $result = curl_exec($ch);
-            if ($result === FALSE) {
-                die('FCM Send Error: ' . curl_error($ch));
+            $this->load->library('Fcm_sender');
+            foreach (array_unique($ids) as $recipientToken) {
+                $this->fcm_sender->send(
+                    $recipientToken,
+                    "$first_name $last_name Submitted Application",
+                    "An admission application from $first_name $last_name. Please Review it."
+                );
             }
-            curl_close($ch);
         }
 
         if($application_id==0){
