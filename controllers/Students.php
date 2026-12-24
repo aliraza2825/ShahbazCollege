@@ -1908,7 +1908,10 @@ class Students extends CI_Controller {
         // When a plan is created on/after the 20th, allow the operator to
         // postpone the first monthly fee if the student has just paid.
         $skip_next_month_fee = ((int)date('j') >= 20 && $this->input->post('skip_next_month_fee') === '1');
-        $this->db->trans_start();
+        if (!$this->student->beginCouncilFeeTransaction($id)) {
+            $this->session->set_flashdata('error', 'Unable to start fee transaction.');
+            redirect('students/payments_paid/'.$id);
+        }
 
         $plan = $this->db->get_where('fee_rules', array('fee_rule_id'=>$payment_plan))->result_array();
         $plan=$plan[0];
@@ -1948,6 +1951,7 @@ class Students extends CI_Controller {
             $errors = [];
 
             foreach($sequences as $sequence){
+                if ($this->student->councilFeeExists($id, $exam_sequence_id, $sequence['council_sequence_id'])) continue;
                 $fee = $this->db
                     ->where('sequence_fee_id', $sequence['council_sequence_id'])
                     ->where('exam_sequence_id', $exam_sequence_id)
@@ -1970,6 +1974,7 @@ class Students extends CI_Controller {
                     $this->db->set('add_by',$this->session->userdata('name'));
                     $this->db->set('last_edit',$this->session->userdata('name'));
                     $this->db->set('exam_sequence_id', $exam_sequence_id);
+                    $this->db->set('exam_class', 1);
                     $this->db->set('council_sequence_id', $sequence['council_sequence_id']);
             
                     $this->db->insert('payments');
@@ -3784,10 +3789,14 @@ class Students extends CI_Controller {
         $sequences = $this->db->get()->result_array();
         $today = date('Y-m-d');
         $errors = [];
-        $this->db->trans_start();
+        $created = 0;
+        if (!$this->student->beginCouncilFeeTransaction($id)) {
+            $this->session->set_flashdata('error', 'Unable to start fee transaction.');
+            redirect('students/payments_paid/'.$id);
+        }
 
         foreach($sequences as $sequence){
-            
+            if ($this->student->councilFeeExists($id, $exam_sequence['id'], $sequence['council_sequence_id'])) continue;
             $fee = $this->db->order_by('from_date','ASC')
                 ->where('sequence_fee_id', $sequence['council_sequence_id'])
                 ->where('exam_sequence_id', $exam_sequence['id'])
@@ -3795,31 +3804,23 @@ class Students extends CI_Controller {
                 ->row_array();
             if($fee){
                 
-                $already = $this->db->get_where('payments', [
-                    'student_id' => $id,
-                    'exam_sequence_id' => $exam_sequence['id'],
-                    'exam_class' => $exam_sequence['class'],
-                    'council_sequence_id' => $sequence['council_sequence_id']
-                ])->row_array();
-    
-                if (!$already) {
-                    $dead_line = $fee['from_date'];
-                    $challan_no = $this->getChallanNo();
-            
-                    $this->db->set('amount', $fee['exam_fee']);
-                    $this->db->set('disc_per_inst', 0);
-                    $this->db->set('dead_line', $fee['from_date']);
-                    $this->db->set('student_id', $id);
-                    $this->db->set('payment_plan', 'consulation fee');
-                    $this->db->set('payment_comment', 'This fee for next exam # '.$exam_sequence['first_year'].' '.$this->getOrdinal($exam_sequence['class']).' '.$type);
-                    $this->db->set('challan_no', $challan_no);
-                    $this->db->set('add_by',$this->session->userdata('name'));
-                    $this->db->set('last_edit',$this->session->userdata('name'));
-                    $this->db->set('exam_sequence_id', $exam_sequence['id']);
-                    $this->db->set('council_sequence_id', $sequence['council_sequence_id']);
-                    $this->db->set('exam_class', $exam_sequence['class']);
-                    $this->db->insert('payments');
-                }
+                $dead_line = $fee['from_date'];
+                $challan_no = $this->getChallanNo();
+
+                $this->db->set('amount', $fee['exam_fee']);
+                $this->db->set('disc_per_inst', 0);
+                $this->db->set('dead_line', $fee['from_date']);
+                $this->db->set('student_id', $id);
+                $this->db->set('payment_plan', 'consulation fee');
+                $this->db->set('payment_comment', 'This fee for next exam # '.$exam_sequence['first_year'].' '.$this->getOrdinal($exam_sequence['class']).' '.$type);
+                $this->db->set('challan_no', $challan_no);
+                $this->db->set('add_by',$this->session->userdata('name'));
+                $this->db->set('last_edit',$this->session->userdata('name'));
+                $this->db->set('exam_sequence_id', $exam_sequence['id']);
+                $this->db->set('council_sequence_id', $sequence['council_sequence_id']);
+                $this->db->set('exam_class', $exam_sequence['class']);
+                $this->db->insert('payments');
+                $created++;
         
         
             } else {
@@ -3834,8 +3835,13 @@ class Students extends CI_Controller {
         
             redirect('students/payments_paid/'.$id);
         }
-        $this->db->trans_complete();
-        $this->session->set_flashdata('message', 'Council fee added successfully.');
+        if (!$this->db->trans_complete()) {
+            $this->session->set_flashdata('error', 'Failed to create council fees.');
+        } elseif (!$created) {
+            $this->session->set_flashdata('error', 'Council fees already exist for this exam.');
+        } else {
+            $this->session->set_flashdata('message', 'Council fee added successfully.');
+        }
         redirect(site_url().'/students/payments_paid/'.$id);
     }
     

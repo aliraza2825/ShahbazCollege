@@ -1,5 +1,28 @@
 <?php
 class Student extends CI_Model {
+
+	// Take this lock before the first snapshot read so concurrent fee requests
+	// see the previous writer's committed rows, including the first ever fee.
+	public function beginCouncilFeeTransaction($student_id)
+	{
+		if (!$this->db->trans_start()) return false;
+		$student = $this->db->query('SELECT student_id FROM students WHERE student_id = ? FOR UPDATE', array((int)$student_id));
+		if (!$student || !$student->row_array()) {
+			$this->db->trans_rollback();
+			return false;
+		}
+		return true;
+	}
+
+	public function councilFeeExists($student_id, $exam_id, $sequence_id)
+	{
+		// The exam ID already identifies its class. Older plans omit exam_class.
+		return (bool)$this->db->select('id')->get_where('payments', array(
+			'student_id' => (int)$student_id,
+			'exam_sequence_id' => (int)$exam_id,
+			'council_sequence_id' => (int)$sequence_id,
+		), 1)->row_array();
+	}
 	
 	public function storeStudent($data)
 	{

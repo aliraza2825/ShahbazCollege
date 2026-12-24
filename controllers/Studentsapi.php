@@ -4714,9 +4714,14 @@ class Studentsapi extends CI_Controller {
 
 		$errors = array();
 		$created = 0;
-		$this->db->trans_start();
+		if (!$this->student->beginCouncilFeeTransaction($student_id)) {
+			$this->_json(array('success' => false, 'message' => 'Unable to start council fee transaction'), 500);
+		}
 
 		foreach ($sequences as $sequence) {
+			if ($this->student->councilFeeExists($student_id, $exam_sequence['id'], $sequence['council_sequence_id'])) {
+				continue;
+			}
 			$fee = $this->db->order_by('from_date', 'ASC')
 				->where('sequence_fee_id', $sequence['council_sequence_id'])
 				->where('exam_sequence_id', $exam_sequence['id'])
@@ -4724,17 +4729,6 @@ class Studentsapi extends CI_Controller {
 				->row_array();
 			if (!$fee) {
 				$errors[] = 'Please Generate Fee For ' . $sequence['type_name'];
-				continue;
-			}
-
-			$already = $this->db->get_where('payments', array(
-				'student_id' => $student_id,
-				'exam_sequence_id' => $exam_sequence['id'],
-				'exam_class' => $exam_sequence['class'],
-				'council_sequence_id' => $sequence['council_sequence_id'],
-			))->row_array();
-
-			if ($already) {
 				continue;
 			}
 
@@ -4764,7 +4758,9 @@ class Studentsapi extends CI_Controller {
 			$this->_json(array('success' => false, 'message' => implode('; ', $errors)), 422);
 		}
 
-		$this->db->trans_complete();
+		if (!$this->db->trans_complete()) {
+			$this->_json(array('success' => false, 'message' => 'Failed to create council fees'), 500);
+		}
 		if (!$created) {
 			$this->_json(array('success' => false, 'message' => 'Council fees already exist for this exam'), 422);
 		}
@@ -5612,7 +5608,9 @@ class Studentsapi extends CI_Controller {
 			$this->_json(array('success' => false, 'message' => implode("\n", $built['errors'])), 422);
 		}
 
-		$this->db->trans_start();
+		if (!$this->student->beginCouncilFeeTransaction($student_id)) {
+			$this->_json(array('success' => false, 'message' => 'Unable to start payment plan transaction'), 500);
+		}
 
 		$this->db->set('total_fee', $plan['total_fee'] - $discount);
 		$this->db->set('plan_id', $payment_plan);
@@ -5621,6 +5619,9 @@ class Studentsapi extends CI_Controller {
 		$this->db->update('students');
 
 		foreach ($built['rows'] as $row) {
+			if (!empty($row['council_sequence_id']) && $this->student->councilFeeExists($student_id, $row['exam_sequence_id'], $row['council_sequence_id'])) {
+				continue;
+			}
 			$this->_insert_payment_plan_row($student_id, $row, $actor);
 		}
 
@@ -5696,6 +5697,7 @@ class Studentsapi extends CI_Controller {
 							'payment_plan' => 'consulation fee',
 							'payment_comment' => 'This fee for next exam # ' . $exam_no . ' 1st Year',
 							'exam_sequence_id' => $exam_sequence_id,
+							'exam_class' => (int)$exam_sequence_row['class'],
 							'council_sequence_id' => (int)$sequence['council_sequence_id'],
 							'council_type_name' => isset($sequence['type_name']) ? $sequence['type_name'] : '',
 							'paid' => 0,
@@ -5775,6 +5777,7 @@ class Studentsapi extends CI_Controller {
 			$this->db->set('exam_sequence_id', (int)$row['exam_sequence_id']);
 		}
 		if (!empty($row['council_sequence_id'])) {
+			$this->db->set('exam_class', (int)$row['exam_class']);
 			$this->db->set('council_sequence_id', (int)$row['council_sequence_id']);
 		}
 		$this->db->insert('payments');
