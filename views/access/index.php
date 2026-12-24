@@ -818,6 +818,8 @@
                                                 <label class="checkbox-inline" style="background: bisque;">
                                                     <input type="checkbox" style="background: bisque;" id="inlineCheckbox6" name="expense_view_user" value="1" <?php if(@$access_values[0]['expense_view_user']!=NULL){echo 'checked';}?> /> All User Expense View</label>
                                                 <label class="checkbox-inline">
+                                                    <input type="checkbox" id="expense_verify_report" name="expense_verify_report" value="1" <?php if(!empty($access_values[0]['expense_verify_report'])){echo 'checked';}?> /> Verify Report (Expenses)</label>
+                                                <label class="checkbox-inline">
                                                     <input type="checkbox" id="inlineCheckbox6" name="expense_approval" value="1" <?php if(@$access_values[0]['expense_approval']!=NULL){echo 'checked';}?> /> Expense First Approval/Edit (Mobile)</label>
                                                 <label class="checkbox-inline">
                                                     <input type="checkbox" id="inlineCheckbox2" name="expense_second_approval" value="1" <?php if(@$access_values[0]['expense_second_approval']!=NULL){echo 'checked';}?> /> Expense Second Approval+Reversal Approval (Mobile)</label>

@@ -38,7 +38,8 @@ class Expenses_service {
 
         return array(
             'is_admin' => $is_admin,
-            'sidebar' => $is_admin || !empty($acc['expense_sidebar']),
+            'sidebar' => $is_admin || !empty($acc['expense_sidebar']) || !empty($acc['expense_verify_report']),
+            'verify_report' => $is_admin || !empty($acc['expense_verify_report']),
             'add' => $is_admin || !empty($acc['expense_add']),
             'all' => $is_admin || !empty($acc['expense_all']),
             'edit' => $is_admin || !empty($acc['expense_edit']),
@@ -231,6 +232,179 @@ class Expenses_service {
             'paid_type_label' => trim($bank_label . ' ' . $expense['paid_type']),
             'is_payroll' => $cat_id === 36,
         );
+    }
+
+    const VERIFICATION_START = '2026-12-01';
+
+    // Apply the same visibility rules to both the report and the individual POST.
+    private function verification_scope($user)
+    {
+        $db = $this->ci->db;
+        $acc = $this->access_row($user);
+        $db->from('expenses')->where('expenses.date >=', self::VERIFICATION_START)
+            ->where('expenses.date <=', date('Y-m-d'));
+        if ($user['role'] !== 'Admin') {
+            $ids = $this->campus_ids_from_access($acc);
+            if ($ids) $db->where_in('expenses.campus_id', $ids);
+
+        }
+    }
+
+    // Reject stale edits and verification attempts against a different expense snapshot.
+    private function verification_version($row)
+    {
+        $values = array();
+        foreach (array('expense_id', 'date', 'actual_date', 'amount', 'campus_id', 'course_id', 'department_id',
+            'expense_category_id', 'title', 'purpose', 'paid_type', 'image', 'online_image', 'add_by_id',
+            'approved_status', 'rev_status', 'student_id', 'user_id', 'rickshaw_number', 'driver_phone',
+            'class', 'council_exam_no') as $key) {
+            $values[] = isset($row[$key]) ? (string) $row[$key] : null;
+        }
+        return hash('sha256', serialize($values));
+    }
+
+    public function verification_report($user, $filters)
+    {
+        $from = !empty($filters['from_date']) ? $filters['from_date'] : self::VERIFICATION_START;
+        $to = !empty($filters['to_date']) ? $filters['to_date'] : date('Y-m-d');
+        foreach (array($from, $to) as $day) {
+            if (!is_string($day) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $day) ||
+                date('Y-m-d', strtotime($day)) !== $day) {
+                return array('success' => false, 'message' => 'Invalid date');
+            }
+        }
+        if ($from < self::VERIFICATION_START || $to < $from || $to > date('Y-m-d')) {
+            return array('success' => false, 'message' => 'Select dates from 1 December 2026 through today.');
+        }
+        $db = $this->ci->db;
+        $this->verification_scope($user);
+        $db->select('expenses.*, campuses.campus_name, courses.course_name, departments.department_name, expense_category.name AS category_label')
+            ->join('campuses', 'campuses.campus_id = expenses.campus_id', 'left')
+            ->join('courses', 'courses.course_id = expenses.course_id', 'left')
+            ->join('departments', 'departments.department_id = expenses.department_id', 'left')
+            ->join('expense_category', 'expense_category.expense_category_id = expenses.expense_category_id', 'left')
+            ->where('expenses.date >=', $from)->where('expenses.date <=', $to);
+        foreach (array('campus_id','course_id','department_id') as $key) {
+            if (!empty($filters[$key])) $db->where('expenses.' . $key, (int) $filters[$key]);
+        }
+        $expenses = $db->order_by('expenses.date', 'DESC')->order_by('expenses.expense_id', 'DESC')->get()->result_array();
+        $verified = array();
+        foreach (array_chunk(array_column($expenses, 'expense_id'), 500) as $ids) {
+            foreach ($db->where_in('expense_id', $ids)->get('expense_verifications')->result_array() as $v) {
+                $verified[$v['expense_id']] = $v;
+            }
+        }
+        $rows = array();
+        $labels = array('Pending', 'Approved', 'Rejected', 'Reversed');
+        foreach ($expenses as $e) {
+            $version = $this->verification_version($e);
+            $v = isset($verified[$e['expense_id']]) ? $verified[$e['expense_id']] : null;
+            $row = array_intersect_key($e, array_flip(array('date','amount','campus_id','course_id','department_id','expense_category_id','campus_name','course_name',
+                'department_name','category_label','title','purpose','paid_type','add_by')));
+            $row['expense_id'] = (int) $e['expense_id'];
+            $row['status_label'] = isset($labels[$e['approved_status']]) ? $labels[$e['approved_status']] : 'Unknown';
+            $row['receipt_url'] = $this->receipt_url($e);
+            $row['version'] = $version;
+            $row['verified_at'] = $v ? $v['verified_at'] : null;
+            $row['verified_by'] = $v ? ($v['verifier_name'] ?: '#' . $v['verified_by']) : null;
+            $rows[] = $row;
+        }
+        return array('success' => true, 'rows' => $rows, 'options' => $this->verification_options($user));
+    }
+
+    private function verification_options($user)
+    {
+        $db = $this->ci->db;
+        $ids = $this->campus_ids_from_access($this->access_row($user));
+        if ($ids) $db->where_in('campus_id', $ids);
+        $campuses = $db->select('campus_id, campus_name')->where('status', 1)->order_by('campus_name')->get('campuses')->result_array();
+        $categories = array();
+        foreach ($campuses as $campus) {
+            $id = $campus['campus_id'];
+            $categories[$id] = $this->categories_for_campus($id);
+        }
+        return array('campuses' => $campuses, 'categories' => $categories);
+    }
+
+    private function update_classification($user, $row, $changes)
+    {
+        $db = $this->ci->db;
+        $allowed = array('campus_id','course_id','department_id','expense_category_id');
+        if (!is_array($changes) || !$changes || array_diff(array_keys($changes), $allowed)) {
+            return 'Only category, department, campus and course can be changed.';
+        }
+        $data = array();
+        foreach ($changes as $key => $value) {
+            if ($value === null && in_array($key, array('course_id','department_id'), true)) {
+                $data[$key] = null;
+            } elseif ((is_string($value) || is_int($value)) && ctype_digit((string) $value) && (int) $value > 0) {
+                $data[$key] = (int) $value;
+            } else {
+                return 'Invalid selection';
+            }
+        }
+        $next = array_merge($row, $data);
+        $campus = (int) $next['campus_id'];
+        if (isset($data['campus_id'])) {
+            $ids = $this->campus_ids_from_access($this->access_row($user));
+            if (($ids && !in_array($campus, $ids, true)) ||
+                !$db->get_where('campuses', array('campus_id' => $campus, 'status' => 1))->row_array()) {
+                return 'Campus not available';
+            }
+        }
+        if (isset($data['campus_id']) || isset($data['expense_category_id'])) {
+            $options = $this->categories_for_campus($campus);
+            if (!in_array((int) $next['expense_category_id'], array_column($options, 'expense_category_id'), true)) {
+                return 'Select a category for this campus.';
+            }
+        }
+        if ((isset($data['campus_id']) || isset($data['course_id'])) && !empty($next['course_id'])
+            && !$this->valid_expense_course($next['course_id'], $campus)) {
+            return 'Select a course offered at this campus.';
+        }
+        if (isset($data['department_id']) && !$db->get_where('departments', array('department_id' => $data['department_id']))->row_array()) {
+            return 'Department not available';
+        }
+        $db->where('expense_id', $row['expense_id'])->update('expenses', $data);
+        return null;
+    }
+
+    public function verification_action($user, $id, $version, $changes)
+    {
+        $db = $this->ci->db;
+        $db->trans_begin();
+        $this->verification_scope($user);
+        $sql = $db->where('expenses.expense_id', $id)->get_compiled_select();
+        $row = $db->query($sql . ' FOR UPDATE')->row_array();
+        if (!$row || $version !== $this->verification_version($row)) {
+            $db->trans_rollback();
+            return array('success' => false, 'message' => 'Expense unavailable or changed. Refresh the report.');
+        }
+        if ($changes !== null) {
+            if ($db->get_where('expense_verifications', array('expense_id' => $id))->row_array()) {
+                $db->trans_rollback();
+                return array('success' => false, 'message' => 'Verified expenses are read-only.');
+            }
+            $error = $this->update_classification($user, $row, $changes);
+            if ($error || !$db->trans_status()) {
+                $db->trans_rollback();
+                return array('success' => false, 'message' => $error ?: 'Update failed');
+            }
+            $saved = $db->get_where('expenses', array('expense_id' => $id))->row_array();
+            if (!$db->trans_commit() || !$saved) return array('success' => false, 'message' => 'Refresh to confirm changes');
+            return array('success' => true, 'version' => $this->verification_version($saved));
+        }
+        $db->query('INSERT INTO expense_verifications (expense_id, expense_version, verified_by, verifier_name, verified_at)
+            VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE expense_id = expense_id',
+            array($id, $version, (int) $user['user_id'], $this->user_display_name($user), date('Y-m-d H:i:s')));
+        if (!$db->trans_status()) {
+            $db->trans_rollback();
+            return array('success' => false, 'message' => 'Verification failed');
+        }
+        $record = $db->get_where('expense_verifications', array('expense_id' => $id))->row_array();
+        if (!$db->trans_commit() || !$record) return array('success' => false, 'message' => 'Refresh to confirm verification');
+        return array('success' => true, 'verified_at' => $record['verified_at'],
+            'verified_by' => $record['verifier_name'] ?: '#' . $record['verified_by']);
     }
 
     public function list_expenses($user, $filters = array())

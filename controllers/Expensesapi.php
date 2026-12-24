@@ -24,7 +24,9 @@ class Expensesapi extends CI_Controller {
         }
         $this->load->library('expenses_service');
         $this->service = $this->expenses_service;
-        if (!$this->service->can_access($this->current_user)) {
+        $report_only = in_array($this->router->method, array('meta', 'verification_report', 'verify_expense', 'classify_expense'), true)
+            && !empty($this->_perms()['verify_report']);
+        if (!$report_only && !$this->service->can_access($this->current_user)) {
             $this->_json(array('success' => false, 'message' => 'Expenses access required'), 403);
         }
     }
@@ -103,6 +105,50 @@ class Expensesapi extends CI_Controller {
             'departments' => $full['departments'],
             'legacy_root' => $full['legacy_root'],
         ));
+    }
+
+    private function _verification_access()
+    {
+        $p = $this->_perms();
+        if (empty($p['verify_report'])) {
+            $this->_json(array('success' => false, 'message' => 'Expense permission required'), 403);
+        }
+        if (!$this->db->table_exists('expense_verifications')) {
+            $this->_json(array('success' => false, 'message' => 'Expense verification migration required'), 503);
+        }
+    }
+
+    public function verification_report()
+    {
+        $this->_verification_access();
+        $result = $this->service->verification_report($this->current_user, $this->input->get());
+        $this->_json($result, $result['success'] ? 200 : 400);
+    }
+
+    public function verify_expense()
+    {
+        $this->_verification_action(false);
+    }
+
+    public function classify_expense()
+    {
+        $this->_verification_action(true);
+    }
+
+    private function _verification_action($edit)
+    {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            $this->_json(array('success' => false, 'message' => 'POST required'), 405);
+        }
+        $this->_verification_access();
+        $body = $this->_body();
+        if (empty($body['expense_id']) || !is_scalar($body['expense_id']) || !ctype_digit((string) $body['expense_id'])
+            || empty($body['version']) || !is_string($body['version'])) {
+            $this->_json(array('success' => false, 'message' => 'Invalid expense'), 400);
+        }
+        $changes = $edit ? (isset($body['changes']) ? $body['changes'] : array()) : null;
+        $result = $this->service->verification_action($this->current_user, (int) $body['expense_id'], $body['version'], $changes);
+        $this->_json($result, $result['success'] ? 200 : 409);
     }
 
     public function list_expenses()

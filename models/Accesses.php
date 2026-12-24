@@ -1009,6 +1009,9 @@ class Accesses extends CI_Model {
         $this->db->set('expense_all', $expense_all);
         $this->db->set('expense_edit', $expense_edit);
         $this->db->set('expense_delete', $expense_delete);
+        if ($this->db->field_exists('expense_verify_report', 'access') && $this->db->field_exists('expense_verify_report', 'access_rules')) {
+            $this->db->set('expense_verify_report', $this->input->post('expense_verify_report') ? 1 : null);
+        }
         $this->db->set('expense_approval', $expense_approval);
         $this->db->set('expense_category', $expense_category);
         $this->db->set('expense_campus_ids', $expense_campus_ids);
@@ -1873,6 +1876,9 @@ class Accesses extends CI_Model {
         $this->db->set('expense_all', $expense_all);
         $this->db->set('expense_edit', $expense_edit);
         $this->db->set('expense_delete', $expense_delete);
+        if ($this->db->field_exists('expense_verify_report', 'access') && $this->db->field_exists('expense_verify_report', 'access_rules')) {
+            $this->db->set('expense_verify_report', $this->input->post('expense_verify_report') ? 1 : null);
+        }
         $this->db->set('expense_approval', $expense_approval);
         $this->db->set('expense_category', $expense_category);
         $this->db->set('expense_campus_ids', $expense_campus_ids);
