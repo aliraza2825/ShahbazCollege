@@ -27,7 +27,7 @@ class Notificationtest extends CI_Controller
         }
 
         $this->load->library('Fcm_sender');
-        if (!$this->fcm_sender->send($device, 'Test notification', 'This is a test notification from Shahbaz College.')) {
+        if (!$this->fcm_sender->send($device, 'Test notification', 'This is a test notification from Shahbaz College.', array('screen' => 'dashboard', 'recipient_id' => (int) $user['user_id']))) {
             return $this->respond(503, 'Notification could not be sent; check server FCM logs');
         }
         return $this->respond(200, 'Notification accepted by Firebase');

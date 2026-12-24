@@ -59,6 +59,22 @@ class Fcm_sender {
         return $cached;
     }
 
+    // Send only after a successful save, when the application ID is available.
+    public function admissionSubmitted($db, $applicationId, $first, $last) {
+        $users = $db->select('user_id, device_id')->where_in('designation_id', array(7, 4))
+            ->where('status', 1)->get('users')->result_array();
+        $seen = array();
+        foreach ($users as $user) {
+            $token = trim((string) $user['device_id']);
+            if ($token === '' || isset($seen[$token])) continue;
+            $seen[$token] = true;
+            $this->send($token, "$first $last Submitted Application",
+                "An admission application from $first $last. Please Review it.",
+                array('screen' => 'applications', 'record_id' => (int) $applicationId,
+                      'recipient_id' => (int) $user['user_id']));
+        }
+    }
+
     public function send($token, $title, $body, $data = array()) {
         if (!is_string($token) || trim($token) === '' || $token === 'flutter') return false;
         $path = getenv('GOOGLE_APPLICATION_CREDENTIALS');

@@ -20,8 +20,8 @@ class TestOutput {
 }
 class TestSender {
     public $sent = array(), $success = true;
-    public function send($device, $title, $body) {
-        $this->sent[] = array($device, $title, $body);
+    public function send($device, $title, $body, $data) {
+        $this->sent[] = array($device, $title, $body, $data);
         return $this->success;
     }
 }
@@ -48,7 +48,7 @@ check_endpoint($c->output->status === 401, 'Invalid authentication must be rejec
 $c->input->user = array('device_id' => '');
 $c->send();
 check_endpoint($c->output->status === 422, 'Missing device must be rejected');
-$c->input->user = array('device_id' => 'own-device-token');
+$c->input->user = array('user_id' => 83, 'device_id' => 'own-device-token');
 $c->fcm_sender->success = false;
 $c->send();
 check_endpoint($c->output->status === 503, 'Failed FCM send must be reported');
@@ -56,4 +56,5 @@ $c->fcm_sender->success = true;
 $c->send();
 $last = end($c->fcm_sender->sent);
 check_endpoint($c->output->status === 200 && $last[0] === 'own-device-token', 'Only authenticated device must receive the test');
+check_endpoint($last[3] === array('screen'=>'dashboard', 'recipient_id'=>83), 'Test must open own dashboard');
 echo "Notification endpoint tests passed\n";

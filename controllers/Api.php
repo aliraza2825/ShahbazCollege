@@ -1519,11 +1519,16 @@ class Api extends CI_Controller {
 	    $roll_no = $this->input->post('roll_no');
 		$password = md5($this->input->post('password'));
 
-        $qry = "SELECT students.student_id, students.first_name, students.last_name, students.father_name, students.roll_no, students.gender, students.religion, students.cnic, students.blood_group, students.date_of_birth, students.mobile, students.emergency_no, courses.course_name, classes.name as class_name, campuses.campus_name FROM `students`  INNER JOIN courses ON students.course_id = courses.course_id  INNER JOIN classes ON classes.class_id = students.class_id INNER JOIN campuses ON campuses.campus_id = classes.campus_id WHERE roll_no = '".$roll_no."' AND password = '".$password."'";
-		$query = $this->db->query($qry)->result_array();
+        $qry = "SELECT students.student_id, students.first_name, students.last_name, students.father_name, students.roll_no, students.gender, students.religion, students.cnic, students.blood_group, students.date_of_birth, students.mobile, students.emergency_no, courses.course_name, classes.name as class_name, campuses.campus_name FROM `students`  INNER JOIN courses ON students.course_id = courses.course_id  INNER JOIN classes ON classes.class_id = students.class_id INNER JOIN campuses ON campuses.campus_id = classes.campus_id WHERE roll_no = ? AND password = ?";
+		$query = $this->db->query($qry, array($roll_no, $password))->result_array();
 		
 		if(count($query)>0){
-			//GET STUDENT DOCUMENTS
+			$token = $this->input->post('device_id');
+            if (is_string($token) && trim($token) !== '' && $token !== 'flutter') {
+                $this->db->where('student_id', $query[0]['student_id'])
+                    ->update('students', array('device_id' => trim($token)));
+            }
+            //GET STUDENT DOCUMENTS
 			$documents = $this->db->get_where('student_documents',array('student_id'=>$query[0]['student_id']))->result_array();
 			$student_documents = array();
 			foreach($documents as $document)
@@ -2196,29 +2201,6 @@ class Api extends CI_Controller {
 		$device_id = $this->input->post('device_id');
 		$class_id = $this->input->post('class_id');
 		
-		if($status==1){
-            		    $qry = "SELECT * FROM `users` WHERE designation_id IN (7,4)";
-            		$device_array = $this->db->query($qry)->result_array();
-            		
-            		$ids = array();
-            		
-            		
-            		foreach($device_array as $device)
-		            {
-		                array_push($ids, $device['device_id']);
-            			
-		            }
-            		    
-                $this->load->library('Fcm_sender');
-            foreach (array_unique($ids) as $recipientToken) {
-                $this->fcm_sender->send(
-                    $recipientToken,
-                    "$first_name $last_name Submitted Application",
-                    "An admission application from $first_name $last_name. Please Review it."
-                );
-            }
-		}
-		
 		if($application_id==0){
 			$this->db->set(array(
 				'course_id'=>$course_id,
@@ -2304,6 +2286,10 @@ class Api extends CI_Controller {
 			
 
 			if($results){
+				if ($status == 1) {
+				    $this->load->library('Fcm_sender');
+				    $this->fcm_sender->admissionSubmitted($this->db, $insert_id, $first_name, $last_name);
+				}
 				
 				$result = array(
 				'status'=>'SUCCESS',

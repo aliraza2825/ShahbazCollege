@@ -26,7 +26,7 @@ class Webhooks extends CI_Controller {
         foreach ($accesses as $access) {
             $exp = $this->db->get_where("users", "user_id = '" . $access["user_id"] . "'")->row();
             if ($exp->device_id != null && $exp->device_id != "" && $exp->status == "1")
-                $this->sendGCM("New Lead has been posted with name ".$this->input->post('name'), $exp->device_id, "New Lead Added grab it",$insert_id);
+                $this->sendGCM("New Lead has been posted with name ".$this->input->post('name'), $exp->device_id, "New Lead Added grab it",$insert_id, $exp->user_id);
         }
 
         $result = array(
@@ -36,9 +36,9 @@ class Webhooks extends CI_Controller {
         );
         echo json_encode($result);
     }
-    private function sendGCM($message, $id, $title, $insert_id) {
+    private function sendGCM($message, $id, $title, $insert_id, $user_id) {
         $this->load->library('Fcm_sender');
-        return $this->fcm_sender->send($id, $title, $message, array('lead_id' => $insert_id));
+        return $this->fcm_sender->send($id, $title, $message, array('screen' => 'lead', 'lead_id' => $insert_id, 'record_id' => $insert_id, 'recipient_id' => $user_id));
     }
 
 }

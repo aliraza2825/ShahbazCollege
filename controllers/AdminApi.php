@@ -261,7 +261,7 @@ class AdminApi extends CI_Controller {
             //echo '<pre>'; print_r($device_array); echo '</pre>';
 
             if (!empty($device_array[0]['device_id'])) {
-                $this->sendGCM('A chat is assigned to you. Please review it as soon as possible', $device_array[0]['device_id'], 'Chat Assigned');
+                $this->sendGCM('A chat is assigned to you. Please review it as soon as possible', $device_array[0]['device_id'], 'Chat Assigned', array('screen' => 'chat', 'record_id' => (int) $chat_id, 'recipient_id' => (int) $user_id));
             }
 
             $result = array(
@@ -307,7 +307,7 @@ class AdminApi extends CI_Controller {
             //echo '<pre>'; print_r($device_array); echo '</pre>';
 
             if (!empty($device_array[0]['device_id'])) {
-                $this->sendGCM('A complaint is assigned to you. Please review it as soon as possible', $device_array[0]['device_id'], 'Complaint Assigned');
+                $this->sendGCM('A complaint is assigned to you. Please review it as soon as possible', $device_array[0]['device_id'], 'Complaint Assigned', array('screen' => 'complaint', 'record_id' => (int) $complaint_id, 'recipient_id' => (int) $user_id));
             }
 
             $result = array(
@@ -355,7 +355,7 @@ class AdminApi extends CI_Controller {
             //echo '<pre>'; print_r($device_array); echo '</pre>';
 
             if (!empty($device_array[0]['device_id'])) {
-                $this->sendGCM('Your complaint has received a reply.', $device_array[0]['device_id'], 'Complaint Reply');
+                $this->sendGCM('Your complaint has received a reply.', $device_array[0]['device_id'], 'Complaint Reply', array('screen' => 'complaint_reply', 'record_id' => (int) $complaint_id, 'recipient_id' => (int) $student_id));
             }
 
             $result = array(
@@ -409,9 +409,9 @@ class AdminApi extends CI_Controller {
 
             if (!empty($device_array[0]['device_id'])) {
                 if ($status == 2) {
-                    $this->sendGCM('Your admission application rejected. Please review your application and you can resubmit your application', $device_array[0]['device_id'], 'Admission Rejected');
+                    $this->sendGCM('Your admission application rejected. Please review your application and you can resubmit your application', $device_array[0]['device_id'], 'Admission Rejected', array('screen' => 'admission_status', 'record_id' => (int) $application_id));
                 } elseif ($status == 3) {
-                    $this->sendGCM('Your admission application successfully approved. You can now pay your registration fees to continue', $device_array[0]['device_id'], 'Admission Successfully');
+                    $this->sendGCM('Your admission application successfully approved. You can now pay your registration fees to continue', $device_array[0]['device_id'], 'Admission Successfully', array('screen' => 'admission_status', 'record_id' => (int) $application_id));
                 }
             }
 
@@ -2735,12 +2735,13 @@ WHERE user_id = '".$user_id."' GROUP BY time";
         $this->db->set('created_at',date("Y-m-d H:i:s"));
         $ins = $this->db->insert('expense_request');
         if ($ins){
+            $expenseRequestId = $this->db->insert_id();
             $accesses = $this->db->select("user_id")->where("find_in_set($campus_id, expense_campus_ids)")->where('expense_approval = "1"')->get('access')->result_array();
             foreach($accesses as $access)
             {
                 $exp = $this->db->get_where("users","user_id = '".$access["user_id"]."'")->row();
                 if ($exp->device_id !=null && $exp->device_id !="" && $exp->status == "1")
-                    $this->sendGCM("New Expense has been posted Need Approval",$exp->device_id,"New Expense Added");
+                    $this->sendGCM("New Expense has been posted Need Approval",$exp->device_id,"New Expense Added", array('screen' => 'expense', 'record_id' => (int) $expenseRequestId, 'recipient_id' => (int) $exp->user_id));
             }
             $result = array(
                 'status'=>'FOUND',
@@ -2863,16 +2864,16 @@ WHERE user_id = '".$user_id."' GROUP BY time";
                 foreach ($accesses as $access) {
                     $user = $this->db->get_where("users", "user_id = '" . $access["user_id"] . "'")->row();
                     if ($user->device_id != null && $user->device_id != "" && $user->status == "1")
-                        $this->sendGCM("New Expense has been Approved", $user->device_id, "New Expense Approved");
+                        $this->sendGCM("New Expense has been Approved", $user->device_id, "New Expense Approved", array('screen' => 'expense', 'record_id' => (int) $id, 'recipient_id' => (int) $user->user_id));
                 }
                 $new_user = $this->db->get_where("users", "user_id = '" . $exp->created_by . "'")->row();
                 if ($new_user->device_id != null && $new_user->device_id != "" && $new_user->status == "1")
-                    $this->sendGCM("New Expense has been $approve_first", $new_user->device_id, "New Expense Approved");
+                    $this->sendGCM("New Expense has been $approve_first", $new_user->device_id, "New Expense Approved", array('screen' => 'expense', 'record_id' => (int) $id, 'recipient_id' => (int) $new_user->user_id));
             }
             else{
                 $new_user = $this->db->get_where("users", "user_id = '" . $exp->created_by . "'")->row();
                 if ($new_user->device_id != null && $new_user->device_id != "" && $new_user->status == "1")
-                    $this->sendGCM("New Expense has been $approve_second", $new_user->device_id, "New Expense Approved");
+                    $this->sendGCM("New Expense has been $approve_second", $new_user->device_id, "New Expense Approved", array('screen' => 'expense', 'record_id' => (int) $id, 'recipient_id' => (int) $new_user->user_id));
             }
             $result = array(
                 'status'=>'FOUND',
@@ -3163,9 +3164,9 @@ WHERE user_id = '".$user_id."' GROUP BY time";
         }
     }
 
-    private function sendGCM($message, $id, $title) {
+    private function sendGCM($message, $id, $title, $data) {
         $this->load->library('Fcm_sender');
-        return $this->fcm_sender->send($id, $title, $message);
+        return $this->fcm_sender->send($id, $title, $message, $data);
     }
 
     public function insert_adv_expense_request() {
@@ -3266,7 +3267,7 @@ WHERE user_id = '".$user_id."' GROUP BY time";
                     foreach ($accesses as $access) {
                         $exp = $this->db->get_where("users", "user_id = '" . $access["user_id"] . "'")->row();
                         if ($exp->device_id != null && $exp->device_id != "" && $exp->status == "1")
-                            $this->sendGCM("New Expense has been posted Need Approval", $exp->device_id, "New Expense Added");
+                            $this->sendGCM("New Expense has been posted Need Approval", $exp->device_id, "New Expense Added", array('screen' => 'advertisement', 'record_id' => (int) $exp_adv_id, 'recipient_id' => (int) $exp->user_id));
                     }
                     $result = array(
                         'status' => 'FOUND',
@@ -3438,13 +3439,14 @@ WHERE user_id = '".$user_id."' GROUP BY time";
             $this->db->set('created_at', date("Y-m-d H:i:s"));
             $ins = $this->db->insert('cash_requests');
             if ($ins) {
+            $cashRequestId = $this->db->insert_id();
                 $exp = $this->db->get_where("users", "user_id = '$require_from'")->row();
                 if ($exp->device_id != null && $exp->device_id != "" && $exp->status == "1")
-                    $this->sendGCM("New Cash Request has been posted Need your Approval", $exp->device_id, "New Cash Request Added");
+                    $this->sendGCM("New Cash Request has been posted Need your Approval", $exp->device_id, "New Cash Request Added", array('screen' => 'cash', 'record_id' => (int) $cashRequestId, 'recipient_id' => (int) $exp->user_id));
 
                 $exp = $this->db->get_where("users", "user_id = '" . $carrier . "'")->row();
                 if ($exp->device_id != null && $exp->device_id != "")
-                    $this->sendGCM("New Carrier Request has been posted", $exp->device_id, "New Cash Request");
+                    $this->sendGCM("New Carrier Request has been posted", $exp->device_id, "New Cash Request", array('screen' => 'cash', 'record_id' => (int) $cashRequestId, 'recipient_id' => (int) $exp->user_id));
                 $result = array(
                     'status' => 'FOUND',
                     'response_code' => '1',
@@ -4506,7 +4508,7 @@ WHERE user_id = '".$user_id."' GROUP BY time";
         $ins = $this->db->update('purchase_request');
         if ($ins) {
             if ($carrier->device_id != null && $carrier->device_id != "" && $carrier->status == "1")
-                $this->sendGCM("New Purchase Request has been $status", $carrier->device_id, "New Purchase Request $status");
+                $this->sendGCM("New Purchase Request has been $status", $carrier->device_id, "New Purchase Request $status", array('screen' => 'purchase', 'record_id' => (int) $id, 'recipient_id' => (int) $carrier->user_id));
             $result = array(
                 'status' => 'FOUND',
                 'response_code' => '1',

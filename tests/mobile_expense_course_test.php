@@ -16,6 +16,7 @@ class DB {
   throw new Exception('Unexpected lookup '.$table);
  }
  function set($k,$v){$this->fields[$k]=$v;return $this;}
+ function insert_id(){return count($this->requests);}
  function insert($table){$row=$this->fields;$this->fields=array();if($table==='expense_request'){$row['id']=count($this->requests)+1;$this->requests[$row['id']]=$row;}elseif($table==='expenses'){$this->expenses[]=$row;}else throw new Exception('Unexpected insert '.$table);return true;}
  function select($s){return $this;}function where($k,$v=null){$this->where=array($k=>$v);return $this;}function get($t){return new class {function result_array(){return array();}};}
  function update($t){$id=(int)reset($this->where);$this->requests[$id]=array_merge($this->requests[$id],$this->fields);$this->fields=array();return true;}

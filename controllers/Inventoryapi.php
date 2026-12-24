@@ -2192,9 +2192,10 @@ class Inventoryapi extends CI_Controller {
 			$ordered = (int)$line['product_quantity'];
 			$got = isset($line['gate_received_qty']) ? (int)$line['gate_received_qty'] : 0;
 			if ($got < 0) $got = 0;
-			if ((int)$line['gate_approval'] === 1 && $got < $ordered) $got = $ordered;
+			$waived = isset($line['gate_waived_qty']) ? (int)$line['gate_waived_qty'] : 0;
+			if (!$waived && (int)$line['gate_approval'] === 1 && $got < $ordered) $got = $ordered;
 			$line['gate_received_qty'] = $got;
-			$line['gate_remaining_qty'] = max(0, $ordered - $got);
+			$line['gate_remaining_qty'] = max(0, $ordered - $got - $waived);
 		}
 		unset($line);
 
@@ -2211,6 +2212,7 @@ class Inventoryapi extends CI_Controller {
 				'vendors_with_lines' => $vendors_with_lines,
 				'gate_receives' => $gate_receives,
 				'can_reverse_gate_receives' => $can_reverse_gate,
+				'can_waive_gate' => isset($L['gate_waived_qty']) && $this->_access_flag('purchase_orders'),
 				'steps' => $steps,
 				'current_step' => $current,
 				// Fully complete only when stock entered AND all installments settled
@@ -3111,6 +3113,69 @@ class Inventoryapi extends CI_Controller {
 
 	// ─── Gate / GRN ─────────────────────────────────────────
 
+	/** A supplier shortfall closes delivery only. Never create stock or settle money here. */
+	public function gate_waiver()
+	{
+		if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+			$this->_json(array('success' => false, 'message' => 'POST required'), 405);
+		}
+		if (!$this->_access_flag('purchase_orders')) {
+			$this->_json(array('success' => false, 'message' => 'Purchase order access required'), 403);
+		}
+		$body = $this->_body();
+		$id = isset($body['purchase_request_id']) ? filter_var($body['purchase_request_id'], FILTER_VALIDATE_INT) : 0;
+		$qty = isset($body['quantity']) ? filter_var($body['quantity'], FILTER_VALIDATE_INT) : 0;
+		$action = isset($body['action']) ? $body['action'] : '';
+		$reason = isset($body['reason']) && is_string($body['reason']) ? trim($body['reason']) : '';
+		if ($id <= 0 || $qty <= 0 || !in_array($action, array('waive','undo'), true)
+			|| ($action === 'waive' && !preg_match('/^.{1,255}$/usD', $reason))) {
+			$this->_json(array('success' => false, 'message' => 'Check the quantity and enter a reason (1–255 characters).'), 422);
+		}
+		if (!$this->db->field_exists('gate_waived_qty', 'purchase_requests')) {
+			$this->_json(array('success' => false, 'message' => 'Gate waiver migration required'), 503);
+		}
+		$result = $this->_save_gate_waiver($id, $qty, $action, $reason);
+		$this->_json($result, $result['success'] ? 200 : 409);
+	}
+
+	private function _save_gate_waiver($id, $qty, $action, $reason)
+	{
+		$undo = $action === 'undo';
+		$this->db->trans_begin();
+		$line = $this->db->query('SELECT * FROM purchase_requests WHERE purchase_request_id = ? FOR UPDATE', array($id))->row_array();
+		if (!$line || (!$this->_is_admin() && !in_array((int)$line['campus_id'], $this->_pr_campus_ids(), true))
+			|| (int)$line['status'] !== 1 || empty($line['purchased']) || !empty($line['cancelled_at'])) {
+			$this->db->trans_rollback();
+			return array('success' => false, 'message' => 'Purchase line unavailable');
+		}
+		$received = (int)$line['gate_received_qty'];
+		$waived = (int)$line['gate_waived_qty'];
+		if ($qty <= 0 || $received < 0 || (int)$line['product_quantity'] - $received !== $qty
+			|| ($undo ? ($waived !== $qty || empty($line['gate_approval']) || empty($line['approval']))
+				: ($waived || !empty($line['gate_approval']) || !empty($line['approval'])))) {
+			$this->db->trans_rollback();
+			return array('success' => false, 'message' => 'Delivery changed. Refresh and check the remaining quantity.');
+		}
+		if ((int)$line['grn_received_qty'] !== $received) {
+			$this->db->trans_rollback();
+			return array('success' => false, 'message' => 'Gate and stock quantities differ. Reconcile them before closing delivery.');
+		}
+		$ok = $this->db->where('purchase_request_id', $id)->update('purchase_requests', array(
+			'gate_waived_qty' => $undo ? 0 : $qty,
+			'gate_waived_by' => $undo ? null : $this->_actor_name(),
+			'gate_waived_at' => $undo ? null : date('Y-m-d H:i:s'),
+			'gate_waiver_reason' => $undo ? null : $reason,
+			'gate_approval' => $undo ? 0 : 1,
+			'approval' => $undo ? 0 : 1,
+		));
+		if (!$ok || $this->db->affected_rows() !== 1 || !$this->db->trans_status()) {
+			$this->db->trans_rollback();
+			return array('success' => false, 'message' => 'Could not update delivery');
+		}
+		if (!$this->db->trans_commit()) return array('success' => false, 'message' => 'Refresh to confirm delivery status.');
+		return array('success' => true, 'message' => $undo ? 'Delivery reopened' : 'Remaining quantity waived. Stock and payments unchanged.');
+	}
+
 	public function gate_queue()
 	{
 		$this->_ensure_journey_audit_columns();
@@ -3231,11 +3296,11 @@ class Inventoryapi extends CI_Controller {
 				$this->db->trans_rollback();
 				$this->_json(array('success' => false, 'message' => 'Payment agreement not done yet'), 422);
 			}
-			if (!empty($pr['gate_approval'])) {
+			if (!empty($pr['gate_approval']) || !empty($pr['gate_waived_qty'])) {
 				$this->db->trans_rollback();
 				$this->_json(array(
 					'success' => false,
-					'message' => 'Already fully received at gate (line ' . $pr_id . ')',
+					'message' => 'Delivery already closed (line ' . $pr_id . ')',
 				), 409);
 			}
 			$ordered = (int)$pr['product_quantity'];
@@ -3380,6 +3445,10 @@ class Inventoryapi extends CI_Controller {
 			$this->_json(array('success' => false, 'message' => 'Linked purchase line is invalid'), 422);
 		}
 
+		if (!empty($pr['gate_waived_qty'])) {
+			$this->db->trans_rollback();
+			$this->_json(array('success' => false, 'message' => 'Undo the quantity waiver before reversing a receipt.'), 409);
+		}
 		$removed = 0;
 		$has_link = $this->db->field_exists('gate_receive_id', 'products');
 		$linked_total = 0;
@@ -3482,7 +3551,7 @@ class Inventoryapi extends CI_Controller {
 		foreach ($ids as $pr_id) {
 			$pr = $this->db->get_where('purchase_requests', array('purchase_request_id' => $pr_id))->row_array();
 			if (!$pr) continue;
-			if (empty($pr['gate_approval']) || !empty($pr['approval'])) continue;
+			if (empty($pr['gate_approval']) || !empty($pr['approval']) || !empty($pr['gate_waived_qty'])) continue;
 
 			$qty = max(1, (int)(isset($body['quantity']) ? $body['quantity'] : $pr['product_quantity']));
 			$sale_amount = isset($body['sale_amount']) ? (float)$body['sale_amount'] : (float)(isset($pr['purchase_price']) ? $pr['purchase_price'] : 0);

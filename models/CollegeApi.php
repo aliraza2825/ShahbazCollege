@@ -802,29 +802,6 @@ INNER JOIN student_docs ON student_docs.application_id = admission_applications.
         $device_id = $this->input->post('device_id');
         $class_id = $this->input->post('class_id');
 
-        if($status==1){
-            $qry = "SELECT * FROM `users` WHERE designation_id IN (7,4)";
-            $device_array = $this->db->query($qry)->result_array();
-
-            $ids = array();
-
-
-            foreach($device_array as $device)
-            {
-                array_push($ids, $device['device_id']);
-
-            }
-
-            $this->load->library('Fcm_sender');
-            foreach (array_unique($ids) as $recipientToken) {
-                $this->fcm_sender->send(
-                    $recipientToken,
-                    "$first_name $last_name Submitted Application",
-                    "An admission application from $first_name $last_name. Please Review it."
-                );
-            }
-        }
-
         if($application_id==0){
             $this->db->set(array(
                 'course_id'=>$course_id,
@@ -910,6 +887,10 @@ INNER JOIN student_docs ON student_docs.application_id = admission_applications.
 
 
         if($results){
+            if ($status == 1) {
+                $this->load->library('Fcm_sender');
+                $this->fcm_sender->admissionSubmitted($this->db, $insert_id, $first_name, $last_name);
+            }
 
             $result = array(
                 'status'=>'SUCCESS',
