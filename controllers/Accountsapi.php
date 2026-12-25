@@ -4430,6 +4430,31 @@ class Accountsapi extends CI_Controller {
 		return $lines;
 	}
 
+	public function master_fee_recovery()
+	{
+		$this->_assert_section('bank_reconciliation');
+		$this->load->model('Master_fee_recovery', 'recovery');
+		$q = $this->input->get();
+		try {
+			$data = $this->recovery->report($q, $this->_access_id_list('campus_ids'), $this->_access_id_list('allowed_bank_account_ids'));
+		} catch (InvalidArgumentException $e) {
+			$this->_json(array('success'=>false, 'message'=>$e->getMessage()), 422);
+		}
+		if (empty($q['detail'])) {
+			$data['banks'] = array();
+			foreach ($this->_filter_by_ids($this->_bank_accounts_rows(), 'id', 'allowed_bank_account_ids') as $bank) {
+				$data['banks'][] = array('id'=>$bank['id'], 'name'=>$bank['bank'], 'number'=>$bank['accountno'], 'label'=>$bank['label']);
+			}
+			$campuses = $this->db->select('campus_id,campus_name')->order_by('campus_name')->get('campuses')->result_array();
+			$data['campuses'] = $this->_filter_by_ids($campuses, 'campus_id', 'campus_ids');
+			$data['admin'] = $this->_is_admin();
+			$data['courses'] = $this->db->select('course_id,course_name')->order_by('course_name')->get('courses')->result_array();
+			$data['classes'] = $this->db->select('class_id,name,session,course_id')->order_by('name')->get('classes')->result_array();
+			$data['actor'] = $this->_actor_name();
+		}
+		$this->_json(array('success'=>true) + $data);
+	}
+
 	/**
 	 * GET bank_statement?from_date&to_date&account_id&tagged=0|1|
 	 * Full legacy-shaped rows + accounts/campuses/categories for SPA tagging UI.
