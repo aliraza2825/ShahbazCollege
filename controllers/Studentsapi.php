@@ -3661,47 +3661,9 @@ class Studentsapi extends CI_Controller {
 
 	public function payments_verify_fee()
 	{
-		$body = $this->_body();
-		$tid = isset($body['tid']) ? preg_replace('/\s+/', '', trim($body['tid'])) : '';
-		$bank = isset($body['bank']) ? $body['bank'] : '';
-		$date = isset($body['paid_date']) ? $body['paid_date'] : '';
-		$amount = isset($body['amount']) ? (float)$body['amount'] : 0;
-		if ($tid === '' || $bank === '' || $date === '') {
-			$this->_json(array('success' => false, 'message' => 'tid, bank, paid_date required'), 422);
-		}
-		$account = $this->db->get_where('accounts', array('account_name' => $bank))->row_array();
-		if (!$account) $this->_json(array('success' => false, 'message' => 'Bank account not found'), 404);
-		$acountid = $account['id'];
-		$qry = "SELECT * FROM bank_reconciliation_statement WHERE account_id= ".$this->db->escape($acountid)." AND trans_date= ".$this->db->escape($date)." AND description LIKE '%".$this->db->escape_like_str($tid)."%' LIMIT 1";
-		$transaction = $this->db->query($qry)->result_array();
-		if (!count($transaction)) {
-			$this->_json(array('success' => false, 'message' => 'Not Found in Statement', 'code' => 'not_found'));
-		}
-		$amount_tagged = (float)$transaction[0]['tagged_amount'];
-		$credit_amount = (float)str_replace(array(',', '.00'), '', $transaction[0]['credit']);
-		if (($credit_amount - $amount_tagged) >= $amount) {
-			$this->_json(array('success' => true, 'message' => 'success', 'statement_id' => (int)$transaction[0]['id']));
-		}
-		$device = $this->db
-			->select('payments.challan_no, payments.student_id, students.roll_no, students.first_name, students.last_name')
-			->from('payments')
-			->join('students', 'students.student_id=payments.student_id', 'left')
-			->where('payments.statement_id', $transaction[0]['id'])
-			->order_by('payments.id', 'ASC')
-			->get()
-			->row_array();
-		$student_name = $device
-			? trim(trim((string)$device['first_name']) . ' ' . trim((string)$device['last_name']))
-			: null;
-		$this->_json(array(
-			'success' => false,
-			'message' => 'Already tagged',
-			'code' => 'already_found',
-			'challan_no' => $device ? $device['challan_no'] : null,
-			'student_id' => $device ? (int)$device['student_id'] : null,
-			'student_name' => $student_name ?: null,
-			'roll_no' => $device && $device['roll_no'] !== null ? (string)$device['roll_no'] : null,
-		));
+		require_once APPPATH.'libraries/Bank_fee_match.php';
+		$matcher = new Bank_fee_match($this->db);
+		$this->_json($matcher->verify($this->_body()));
 	}
 
 	public function payments_pay($student_id = 0)
@@ -3797,6 +3759,14 @@ class Studentsapi extends CI_Controller {
 			);
 		}
 
+		$matcher = null;
+		if ($pay_through === 'bank') {
+			require_once APPPATH.'libraries/Bank_fee_match.php';
+			$matcher = new Bank_fee_match($this->db);
+			$match = $matcher->begin($body, $payment_ids, $student_id);
+			if (!$match['success']) $this->_json($match, 422);
+		}
+
 		foreach ($payment_ids as $payment_id) {
 			$next_payment_id = $this->student->getNextPaymentId($payment_id, $student_id);
 			if (
@@ -3805,6 +3775,7 @@ class Studentsapi extends CI_Controller {
 				|| (isset($body['late_fee_fine_status']) && $body['late_fee_fine_status'] === 'shift')
 			) {
 				if (!is_array($next_payment_id) || !count($next_payment_id)) {
+					if ($matcher) $this->db->trans_rollback();
 					$this->_json(array('success' => false, 'message' => 'No remaining installment to shift dues'), 422);
 				}
 			}
@@ -3886,30 +3857,9 @@ class Studentsapi extends CI_Controller {
 				);
 
 				if ($pay_through === 'bank') {
-					$account = $this->db->get_where('accounts', array('account_name' => @$body['bank_details']))->row_array();
-					$statement_id = null;
-					if ($account && $i === 0) {
-						$acountid = $account['id'];
-						$this->db->select('*');
-						$this->db->from('bank_reconciliation_statement');
-						$this->db->where('account_id', $acountid);
-						$this->db->where('trans_date', $body['paid_date']);
-						$this->db->group_start();
-						$this->db->like('description', @$body['tid_no']);
-						$this->db->or_like('reference_no', @$body['tid_no']);
-						$this->db->group_end();
-						$this->db->group_by('description');
-						$concile = $this->db->get()->result_array();
-						if (count($concile)) {
-							$statement_id = $concile[0]['id'];
-							$this->db->set('tagged_amount', 'tagged_amount +' . (float)$body['actual_amount'], false);
-							$this->db->where('id', $statement_id);
-							$this->db->update('bank_reconciliation_statement');
-						}
-					}
-					$data['bank_details'] = @$body['bank_details'];
-					$data['tid_no'] = @$body['tid_no'];
-					$data['statement_id'] = $statement_id;
+					$data['bank_details'] = $body['bank_details'];
+					$data['tid_no'] = $match['tid'];
+					$data['statement_id'] = $i === 0 ? $match['statement_id'] : null;
 				} elseif ($pay_through === 'college') {
 					$data['fee_submit_type'] = isset($body['fee_submit_type']) ? $body['fee_submit_type'] : 'computer_challan';
 					if ($data['fee_submit_type'] === 'receipt_book') {
@@ -3920,6 +3870,10 @@ class Studentsapi extends CI_Controller {
 			}
 
 			$this->student->saveInstallment($data);
+			if ($matcher && (!$this->db->trans_status() || $this->db->affected_rows() !== 1)) {
+				$this->db->trans_rollback();
+				$this->_json(array('success'=>false, 'message'=>'Could not save bank payment.'), 500);
+			}
 
 			if (($shifted_installment > 0 || $shifted_previous_fine > 0 || $shifted_fine > 0) && $newfeeshifted == 0 && is_array($next_payment_id) && count($next_payment_id)) {
 				$npid = $next_payment_id[0]['id'];
@@ -3947,6 +3901,9 @@ class Studentsapi extends CI_Controller {
 			$i++;
 		}
 
+		if ($matcher && !$matcher->finish()) {
+			$this->_json(array('success'=>false, 'message'=>'Could not commit bank payment.'), 500);
+		}
 		if ($pay_through === 'pay_pro') {
 			$this->_json(array(
 				'success' => true,
@@ -4248,7 +4205,7 @@ class Studentsapi extends CI_Controller {
 				'accounts' => $this->db->get_where('accounts', array('type' => '1'))->result_array(),
 				'campuses' => $campuses,
 				'permissions' => array(
-					'can_update_paid_date' => $is_paid,
+					'can_update_paid_date' => $is_paid && $row['fee_pay_through'] !== 'bank',
 					'can_update_status' => $is_paid,
 					'can_update_challan_image' => $is_paid
 						&& $row['fee_pay_through'] !== 'college'
@@ -4297,6 +4254,9 @@ class Studentsapi extends CI_Controller {
 		}
 
 		if ($action === 'paid_date') {
+			if ($row['fee_pay_through'] === 'bank' && !empty($row['paid'])) {
+				$this->_json(array('success'=>false,'message'=>'Use Update Fee Submission Bank to verify the new date.'), 422);
+			}
 			$paid_date = $this->input->post('paid_date');
 			if (!$paid_date) {
 				$body = $this->_body();
@@ -4380,40 +4340,11 @@ class Studentsapi extends CI_Controller {
 				$tid_no = $tid_no ?: (isset($body['tid_no']) ? $body['tid_no'] : '');
 				$paid_date = $paid_date ?: (isset($body['paid_date']) ? $body['paid_date'] : '');
 			}
-			$account = $this->db->get_where('accounts', array('account_name' => $bank_details))->row_array();
-			if (!$account) {
-				$this->_json(array('success' => false, 'message' => 'Bank account not found'), 404);
-			}
-			if (!empty($row['statement_id'])) {
-				$this->db->set('tagged_amount', 'tagged_amount -' . (float)$row['actual_amount'], false);
-				$this->db->where('id', $row['statement_id']);
-				$this->db->update('bank_reconciliation_statement');
-			}
-			$this->db->select('*');
-			$this->db->from('bank_reconciliation_statement');
-			$this->db->where(
-				'account_id = ' . (int)$account['id']
-				. ' and trans_date = ' . $this->db->escape($paid_date)
-				. ' and (description like ' . $this->db->escape('%' . $tid_no . '%')
-				. ' or reference_no like ' . $this->db->escape('%' . $tid_no . '%') . ')'
-				. ' and CAST(REPLACE(credit,",","") as SIGNED) >= ' . (float)$row['actual_amount'],
-				null,
-				false
-			);
-			$this->db->group_by('description');
-			$concile_details = $this->db->get()->result_array();
-			if (!count($concile_details)) {
-				$this->_json(array('success' => false, 'message' => 'TID not found in bank statement'), 422);
-			}
-			$this->db->set('bank_details', $bank_details);
-			$this->db->set('tid_no', $tid_no);
-			$this->db->set('statement_id', $concile_details[0]['id']);
-			$this->db->set('clear_college_fee', 0);
-			$this->db->set('paid_date', $paid_date);
-			$this->db->set('clear_by', '');
-			$this->db->where('id', $payment_id);
-			$this->db->update('payments');
-			$this->_json(array('success' => true, 'message' => 'Bank submission updated'));
+			require_once APPPATH.'libraries/Bank_fee_match.php';
+			$matcher = new Bank_fee_match($this->db);
+			$edit = $this->_body();
+			$result = $matcher->move($row, $bank_details, $tid_no, $paid_date, isset($edit['statement_id']) ? $edit['statement_id'] : null);
+			$this->_json($result, $result['success'] ? 200 : 422);
 		}
 
 		if ($action === 'extend_date') {

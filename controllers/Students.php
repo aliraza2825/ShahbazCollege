@@ -2296,6 +2296,17 @@ class Students extends CI_Controller {
         $bill_url = "";
 
         $i=0;
+        $matcher = null;
+        if ($this->input->post('fee_pay_through') === 'bank') {
+            require_once APPPATH.'libraries/Bank_fee_match.php';
+            $matcher = new Bank_fee_match($this->db);
+            $match = $matcher->begin($this->input->post(), $payment_ids, $student_id);
+            if (!$match['success']) {
+                $this->session->set_flashdata('error', $match['message']);
+                redirect('students/payments_paid/' . (int)$student_id);
+                return;
+            }
+        }
         foreach ($payment_ids as $payment_id)
         {
             //CHECK FOR IF NEXT INSTALLMENT EXIST OR NOT
@@ -2305,6 +2316,7 @@ class Students extends CI_Controller {
             {
                 if (count($next_payment_id) < 1)
                 {
+                    if ($matcher) $this->db->trans_rollback();
                     $this->session->set_flashdata('error', 'Payment failed. There is no any installment remaining where remaining dues can be shifted.');
                     redirect('students/payments_paid/' . $student_id);
                 }
@@ -2356,20 +2368,6 @@ class Students extends CI_Controller {
                 //SAVE PAYMENT QUERY
                 if ($this->input->post('fee_pay_through') == 'bank') {
 
-                    $acountid = $this->db->get_where('accounts', array('account_name' => $this->input->post('bank_details')))->row()->id;
-
-                    if($i==0):
-                        $this->db->select('*');
-                        $this->db->from('bank_reconciliation_statement');
-                        $this->db->where('account_id = "'.$acountid.'" and trans_date = "'.$this->input->post('paid_date').'" and (description like "%'.$this->input->post('tid_no').'%" or reference_no like "%'.$this->input->post('tid_no').'%") and CAST(REPLACE(credit,",","") as SIGNED) >= '.$this->input->post('actual_amount'));
-                        $this->db->group_by("description");
-                        $concile_details = $this->db->get()->result_array();
-
-                        $this->db->set('tagged_amount', 'tagged_amount +' . $this->input->post('actual_amount') . '', false);
-                        $this->db->where('id', $concile_details[0]['id']);
-                        $this->db->update('bank_reconciliation_statement');
-                    endif;
-
                     $data = array(
                         'scan_challan' => $scan_challan,
                         'merged_challan' => $merged_challan,
@@ -2386,7 +2384,7 @@ class Students extends CI_Controller {
                         'paid_by' => $this->session->userdata('name'),
                         'fee_pay_through' => $this->input->post('fee_pay_through'),
                         'bank_details' => $this->input->post('bank_details'),
-                        'tid_no' => $this->input->post('tid_no'),
+                        'tid_no' => $match['tid'],
                         'fine_amount' => $this->input->post('fine_amount'),
                         'shifted_installment' => $shifted_installment + $new_installment,
                         'removed_previous_fine' => $removed_previous_fine,
@@ -2395,7 +2393,7 @@ class Students extends CI_Controller {
                         'submitted_fee_campus_id' => $this->input->post('submitted_fee_campus_id'),
                         'shifted_fine' => $shifted_fine + $new_fine,
                         'closing_id' => NULL,
-                        'statement_id' => $concile_details[0]['id']
+                        'statement_id' => $match['statement_id']
                     );
                 } elseif ($this->input->post('fee_pay_through') == 'college' && $this->input->post('fee_submit_type') == 'computer_challan') {
                     $data = array(
@@ -2490,6 +2488,12 @@ class Students extends CI_Controller {
             }
             //SAVE INSTALLMENT
             $this->student->saveInstallment($data);
+            if ($matcher && (!$this->db->trans_status() || $this->db->affected_rows() !== 1)) {
+                $this->db->trans_rollback();
+                $this->session->set_flashdata('error', 'Bank payment failed. Please verify again.');
+                redirect('students/payments_paid/' . (int)$student_id);
+                return;
+            }
 
             //SHIFT PAYMENT TO NEXT PAYMENT
             if (($shifted_installment > 0 || $shifted_previous_fine > 0 || $shifted_fine > 0) && $newfeeshifted == 0) {
@@ -2511,12 +2515,18 @@ class Students extends CI_Controller {
                 $newfeegenerated = 1;
             }
 
+            $i++;
+        }
+        if ($matcher && !$matcher->finish()) {
+            $this->session->set_flashdata('error', 'Bank payment failed. Please verify again.');
+                redirect('students/payments_paid/' . (int)$student_id);
+                return;
+        }
+        foreach ($payment_ids as $payment_id) {
             //SEND SMS TO STUDENT
             $this->feeSmsAlertToStudent($student_id, $this->input->post('paid_date'), $this->input->post('actual_amount'));
             //SEND SMS TO CONTROL CENTER
             $this->feeSmsAlertToControlCenter($student_id, $this->input->post('paid_date'), $this->input->post('actual_amount'), $this->input->post('college_fee'), $this->input->post('add_by'));
-
-            $i++;
         }
 
         $contract=$this->db->get_where('payments','id = "'.$payment_ids[0].'"')->row()->contract_id;
@@ -2772,6 +2782,11 @@ class Students extends CI_Controller {
 
         if($update_type=='paid_date')
         {
+            if ($payment_details[0]['fee_pay_through'] === 'bank' && !empty($payment_details[0]['paid'])) {
+                $this->session->set_flashdata('error', 'Use Update Fee Submission Bank to verify the new date.');
+                redirect('students/payments_paid/'.(int)$payment_details[0]['student_id']);
+                return;
+            }
             $paid_date = $this->input->post('paid_date');
             $reason = $this->input->post('reason');
 
@@ -2816,62 +2831,14 @@ class Students extends CI_Controller {
             $this->db->insert('update_payment_requests');
         }
 
-        if($update_type=='payment_method')
-        {
-//            $supported_image = array('image/gif', 'image/jpg', 'image/jpeg', 'image/png');
-//
-//            if (in_array($_FILES['scan_challan']['type'], $supported_image)) {
-//
-//                $src_file_name = $_FILES['scan_challan']['name'];
-//
-//                if (!file_exists(getcwd().'/uploads')) {
-//
-//                    mkdir(getcwd().'/uploads', 0777);
-//                }
-//
-//                move_uploaded_file($_FILES['scan_challan']['tmp_name'], getcwd().'/uploads/'.$src_file_name);
-//
-//                //optimize image using TinyPNG
-//                $source = \Tinify\fromFile(getcwd().'/uploads/'.$src_file_name);
-//                $source->toFile(getcwd().'/uploads/'.$src_file_name);
-//                $scan_challan=$src_file_name;
-//
-//
-//            }
-//            else {
-//                $data = array('msg' => $this->upload->display_errors());
-//                $scan_challan = '';
-//            }
-
-            $bank_details = $this->input->post('bank_details');
-            $tid_no = $this->input->post('tid_no');
-            $acountid = $this->db->get_where('accounts', array('account_name' => $bank_details))->row()->id;
-
-            if ($payment_details[0]['statement_id'] != null && $payment_details[0]['statement_id'] != '') {
-                $this->db->set('tagged_amount', 'tagged_amount -' . $payment_details[0]['actual_amount'] . '', false);
-                $this->db->where('id', $payment_details[0]['statement_id']);
-                $this->db->update('bank_reconciliation_statement');
-            }
-
-            $this->db->select('*');
-            $this->db->from('bank_reconciliation_statement');
-            $this->db->where('account_id = "'.$acountid.'" and trans_date = "'.$this->input->post('paid_date').'" and (description like "%'.$tid_no.'%" or reference_no like "%'.$tid_no.'%") and CAST(REPLACE(credit,",","") as SIGNED) >= '.$payment_details[0]['actual_amount']);
-//                    $this->db->where('account_id = "' . $acountid . '" and (description like "%' . $this->input->post('tid_no') . '%" or reference_no like "%' . $this->input->post('tid_no') . '%")');
-            $this->db->group_by("description");
-            $concile_details = $this->db->get()->result_array();
-
-
-            //UPDATE IN PAYMENTS TABLE
-            $this->db->set('bank_details',$bank_details);
-            $this->db->set('tid_no',$tid_no);
-            $this->db->set('statement_id',$concile_details[0]['id']);
-            $this->db->set('clear_college_fee',0);
-            $this->db->set('paid_date',$this->input->post('paid_date'));
-            //if ($scan_challan != '')
-            //    $this->db->set('scan_challan',$scan_challan);
-            $this->db->set('clear_by','');
-            $this->db->where('id',$payment_details[0]['id']);
-            $this->db->update('payments');
+        if ($update_type === 'payment_method') {
+            require_once APPPATH.'libraries/Bank_fee_match.php';
+            $matcher = new Bank_fee_match($this->db);
+            $result = $matcher->move($payment_details[0], $this->input->post('bank_details'),
+                $this->input->post('tid_no'), $this->input->post('paid_date'));
+            $this->session->set_flashdata($result['success'] ? 'message' : 'error', $result['message']);
+            redirect('students/payments_paid/'.(int)$payment_details[0]['student_id']);
+            return;
         }
 
         if($update_type=='payment_status')
@@ -4538,88 +4505,13 @@ class Students extends CI_Controller {
 
     public function verify_fee()
     {
-        $tid=$this->input->post('tid');
-        $bank=$this->input->post('bank');
-        $date=$this->input->post('paid_date');
-        $amount=$this->input->post('amount');
-
-        $tid=str_replace(' ', '', $tid);
-        $tid=preg_replace('/\s+/', '', $tid);
-        $tid=trim($tid);
-
-        $acountid = $this->db->get_where('accounts',array('account_name'=>$bank))->row()->id;
-        //NEW METHOD
-        //$qry = "SELECT * FROM bank_reconciliation_statement WHERE trans_date='".$date."' AND description LIKE '%".$tid."%' AND CAST(REPLACE(credit,',','') as SIGNED)='".$amount."' LIMIT 1";
-        $qry = "SELECT * FROM bank_reconciliation_statement WHERE account_id= '".$acountid."' AND trans_date='".$date."' AND description LIKE '%".$tid."%' LIMIT 1";
-        $transaction = $this->db->query($qry)->result_array();
-
-        if(count($transaction)>0)
-        {
-            //CHECK TAGGED AMOUNT
-            $amount_tagged = $transaction[0]['tagged_amount'];
-            $credit_amount = str_replace(',','',str_replace('.00','',$transaction[0]['credit']));
-
-            if(($credit_amount-$amount_tagged)>=$amount)
-            {
-                echo 'success';
-            }
-            else
-            {
-                $device_details = $this->db->get_where('payments',array('statement_id'=>@$transaction[0]['id']))->result_array();
-                echo ' Already Found ' . @$device_details[0]['challan_no'] . '<br />' . '<a href="' . site_url() . '/students/payments_paid/' . @$device_details[0]['student_id'] . '" target="_blank" class="btn red"></i> See Data</a> <br />';
-            }
+        require_once APPPATH.'libraries/Bank_fee_match.php';
+        $matcher = new Bank_fee_match($this->db);
+        $result = $matcher->verify($this->input->post());
+        echo htmlspecialchars($result['message'], ENT_QUOTES, 'UTF-8');
+        if (!empty($result['student_id'])) {
+            echo ' '.(int)$result['challan_no'].' <a href="'.site_url().'/students/payments_paid/'.(int)$result['student_id'].'" target="_blank" class="btn red">See Data</a>';
         }
-        else
-        {
-            echo 'Not Found in Statement'.'<br />'.
-                    '<a href="'.site_url().'/accounts/agent_statement/'.$date.'/'.$acountid.'" target="_blank" class="btn red"></i> See Statement</a> <br />';
-        }
-
-        //GET DEVICE AND TOKEN
-        // $this->db->select('*');
-        // $this->db->from('payments');
-        // $this->db->where('bank_details like "%'.$bank.'%" and tid_no like "%'.$tid.'%" and paid_date="'.$date.'"');
-        // $device_details = $this->db->get()->result_array();
-        
-
-        // if (count($device_details) < 1)
-        // {
-        //     $this->db->select('*');
-        //     $this->db->from('bank_reconciliation_statement');
-        //     $this->db->where('account_id = "'.$acountid.'" and trans_date = "'.$date.'" and (description like "%'.$tid.'%" or reference_no like "%'.$tid.'%") and CAST(REPLACE(credit,",","") as SIGNED) >= '.$amount);
-        //     $concile_details = $this->db->get()->result_array();
-
-        //     if (count($concile_details) > 0)  
-        //     {
-        //         echo 'success';
-        //     }
-        //     else
-        //     {
-        //         echo 'Not Found in Statement'.'<br />'.
-        //             '<a href="'.site_url().'/accounts/agent_statement/'.$date.'/'.$acountid.'" target="_blank" class="btn red"></i> See Statement</a> <br />';
-        //     }
-        // }
-        // else
-        // {
-        //     $qry = "SELECT CAST(REPLACE(credit, ',', '') as SIGNED) as total_amount, `tagged_amount` FROM `bank_reconciliation_statement` WHERE `id` = '".$device_details[0]['statement_id']."'";
-        //     $tagged_entry = $this->db->query($qry)->row();
-
-        //     if ($tagged_entry != null) {
-        //         if (($tagged_entry->total_amount - $tagged_entry->tagged_amount) >= $amount) 
-        //         {
-        //             echo 'success';
-        //         } 
-        //         else
-        //         {
-        //             echo ($tagged_entry->total_amount - $tagged_entry->tagged_amount) . ' Already Found ' . $device_details[0]['challan_no'] . '<br />' . '<a href="' . site_url() . '/students/payments_paid/' . $device_details[0]['student_id'] . '" target="_blank" class="btn red"></i> See Data</a> <br />';
-        //         }
-        //     }
-        //     else
-        //     {
-        //         echo 'Not Found in Statement'.'<br />'.
-        //             '<a href="'.site_url().'/accounts/agent_statement/'.$date.'/'.$acountid.'" target="_blank" class="btn red"></i> See Statement</a> <br />';
-        //     }
-        // }
     }
 
     public function search()

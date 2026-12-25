@@ -106,9 +106,11 @@ $myAccess = checkUserAccess();
                                 <div class="row">
                                     <hr />
                                     <div class="col-md-12">
+                                        <?php if ($payment['fee_pay_through'] !== 'bank'): ?>
                                         <div class="col-md-3 text-center">
                                             <button type="button" class="btn green update" data-class="update_paid_date">Update Paid Date</button>
                                         </div>
+                                        <?php endif; ?>
                                     <?php if ($myAccess[0]['update_fee_submission'] == 1 || $this->session->userdata('role')=='Admin'):
                                             if($payment['fee_pay_through']=='bank'): 									?>
                                                 <div class="col-md-3 text-center">
