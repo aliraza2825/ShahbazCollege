@@ -13,7 +13,7 @@ class RecoveryDB extends PDO {
 }
 class RecoveryFixture {
     public $db, $rows;
-    function table_exists($name) {return true;}
+    function table_exists($name) {return $name!=='master_recovery_events';}
     function query($sql,$args) {$this->rows=$this->db->queryRows($sql,$args);return $this;}
     function result_array(){return $this->rows;}
 }

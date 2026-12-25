@@ -4430,6 +4430,42 @@ class Accountsapi extends CI_Controller {
 		return $lines;
 	}
 
+	public function recovery_review()
+	{
+		$this->_assert_section('__admin__');
+		$this->load->model('Recovery_review','review');
+		$from=$this->input->get('from');
+		$to=$this->input->get('to');
+		foreach (array($from,$to) as $day) {
+			if (!is_string($day) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D',$day) || $day<'2026-12-01' || $from>$to) {
+				$this->_json(array('success'=>false,'message'=>'Invalid statement dates.'),422);
+			}
+		}
+		$this->_json(array('success'=>true)+$this->review->review($from,$to,(string)$this->input->get('account_id')));
+	}
+
+	public function recovery_action()
+	{
+		$this->_assert_section('__admin__');
+		if ($_SERVER['REQUEST_METHOD']!=='POST' || !$this->input->get_request_header('X-Pos-Token', TRUE)) {
+			$this->_json(array('success'=>false,'message'=>'Authenticated POST required.'),403);
+		}
+		$this->load->model('Recovery_review','review');
+		try {
+			if (isset($_FILES['file'])) {
+				$this->load->library('recovery_import');
+				$lines=$this->recovery_import->read($_FILES['file']);
+				$result=$this->recovery_import->run($this->db,$this->review,(int)$this->input->post('account_id'),$lines,$this->current_user,(string)$this->input->post('confirm'));
+			} else {
+				$this->review->change($this->_body(),$this->current_user);
+				$result=array();
+			}
+			$this->_json(array('success'=>true)+$result);
+		} catch (Exception $e) {
+			$this->_json(array('success'=>false,'message'=>$e->getMessage()),422);
+		}
+	}
+
 	public function master_fee_recovery()
 	{
 		$this->_assert_section('bank_reconciliation');
@@ -4441,6 +4477,8 @@ class Accountsapi extends CI_Controller {
 			$this->_json(array('success'=>false, 'message'=>$e->getMessage()), 422);
 		}
 		if (empty($q['detail'])) {
+			$this->load->model('Recovery_review','review');
+			$data['coverage']=$this->review->coverage($this->_access_id_list('allowed_bank_account_ids'));
 			$data['banks'] = array();
 			foreach ($this->_filter_by_ids($this->_bank_accounts_rows(), 'id', 'allowed_bank_account_ids') as $bank) {
 				$data['banks'][] = array('id'=>$bank['id'], 'name'=>$bank['bank'], 'number'=>$bank['accountno'], 'label'=>$bank['label']);

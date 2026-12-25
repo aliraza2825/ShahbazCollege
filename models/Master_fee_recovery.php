@@ -29,6 +29,10 @@ class Master_fee_recovery extends CI_Model
             $where[] = $field.' = ?';
             $args[] = $q[$field];
         }
+        if (isset($q['institution']) && $q['institution']!=='') {
+            $where[]="TRIM(SUBSTRING_INDEX(campus_name,'(',1))=?";
+            $args[]=$q['institution'];
+        }
         if (!empty($q['bank_only'])) $where[] = "mode <> 'Cash'";
         if (!empty($q['detail'])) $where[] = !empty($q['exceptions']) ? "tag_status='Exception'" : "tag_status<>'Exception'";
         $sql = ' FROM ('.$this->receipts().') receipts WHERE '.implode(' AND ', $where);
@@ -43,7 +47,24 @@ class Master_fee_recovery extends CI_Model
         }
         $offset = max(0,(int)$q['offset']);
         $rows = $this->db->query("SELECT * $sql ORDER BY day_key DESC,receipt_id DESC LIMIT 51 OFFSET $offset", $args)->result_array();
-        return array('rows'=>array_slice($rows,0,50),'more'=>count($rows)>50);
+        $more=count($rows)>50;
+        $rows=array_slice($rows,0,50);
+        if ($rows && $this->db->table_exists('master_recovery_events')) {
+            $ids=implode(',',array_map('intval',array_column($rows,'statement_id')));
+            $events=$this->db->query("SELECT * FROM master_recovery_events WHERE statement_id IN ($ids) AND action_name='Link' ORDER BY id")->result_array();
+            $byReceipt=array();
+            foreach ($events as $e) $byReceipt[$e['statement_id'].':'.$e['receipt_id']]=$e;
+            foreach ($rows as &$row) {
+                $k=$row['statement_id'].':'.$row['receipt_id'];
+                if (isset($byReceipt[$k])) {
+                    $row['tagged_by']=$byReceipt[$k]['actor_name'];
+                    $row['tagged_at']=$byReceipt[$k]['created_at'];
+                    $row['remarks']=$byReceipt[$k]['reason'];
+                }
+            }
+            unset($row);
+        }
+        return array('rows'=>$rows,'more'=>$more);
     }
 
     private function receipts()
