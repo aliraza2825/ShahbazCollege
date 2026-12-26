@@ -393,8 +393,20 @@ class Studentsapi extends CI_Controller {
 		);
 	}
 
+	private function _is_council_payment($payment)
+	{
+		return (isset($payment['payment_plan']) && $payment['payment_plan'] === 'consulation fee')
+			|| (isset($payment['payment_comment']) && $payment['payment_comment'] === 'consulation fee');
+	}
+
 	private function _payment_edit_delete_allowed($payment)
 	{
+		if ((int)$payment['paid'] !== 0) {
+			return array('allowed' => false, 'reason' => 'Cannot delete paid installment');
+		}
+		if ($this->_is_council_payment($payment)) {
+			return array('allowed' => true, 'reason' => null);
+		}
 		$this->db->select('*');
 		$this->db->from('payments');
 		$this->db->where(array(
@@ -462,7 +474,7 @@ class Studentsapi extends CI_Controller {
 		foreach ($overrides as $key => $value) {
 			$row[$key] = $value;
 		}
-		$this->db->insert('update_payment_requests', $row);
+		return $this->db->insert('update_payment_requests', $row);
 	}
 
 	private function _require_student_payments()
@@ -2380,12 +2392,7 @@ class Studentsapi extends CI_Controller {
 
 		$deleted_enriched = array();
 		foreach ($deleted as $idx => $p) {
-			$row = $this->_enrich_payment_row($p, count($enriched) + $idx, $student_id, $fine_per_day);
-			$row['is_deleted'] = true;
-			if (!empty($p['reason'])) {
-				$row['delete_reason'] = $p['reason'];
-			}
-			$deleted_enriched[] = $row;
+			$deleted_enriched[] = $this->_deleted_payment_row($p, count($enriched) + $idx, $student_id, $fine_per_day);
 		}
 
 		$freeze = $this->db->get_where('freeze_student', array('student_id' => $student_id))->result_array();
@@ -2516,14 +2523,27 @@ class Studentsapi extends CI_Controller {
 		return 0;
 	}
 
+	private function _deleted_payment_row($p, $index, $student_id, $fine_per_day)
+	{
+		$row = $this->_enrich_payment_row($p, $index, $student_id, $fine_per_day);
+		$row['is_deleted'] = true;
+		$row['delete_application_url'] = !empty($p['delete_application'])
+			? $this->_upload_url($p['delete_application'], null) : null;
+		if (!empty($p['reason'])) {
+			$row['delete_reason'] = $p['reason'];
+		}
+		return $row;
+	}
+
 	private function _enrich_payment_row($payment, $index, $student_id, $fine_per_day = 50)
 	{
+		// Historical request snapshots may lack the original comment.
+		if (!isset($payment['payment_comment'])) $payment['payment_comment'] = '';
 		$payment['_index'] = $index;
 		$special_comments = array('consulation fee', 'Extra Fee For Notes', 'Extra Fee For Books');
 		$payment['is_special'] = in_array($payment['payment_comment'], $special_comments, true)
 			|| (isset($payment['payment_plan']) && $payment['payment_plan'] === 'consulation fee');
-		$payment['is_council_fee'] = (isset($payment['payment_plan']) && $payment['payment_plan'] === 'consulation fee')
-			|| (isset($payment['payment_comment']) && $payment['payment_comment'] === 'consulation fee');
+		$payment['is_council_fee'] = $this->_is_council_payment($payment);
 		$payment['is_college_fee'] = isset($payment['payment_comment']) && $payment['payment_comment'] === 'College Fee';
 		$payment['merged_children'] = array();
 		// Merge UI only for paid merges — unpaid installments always show as separate rows.
@@ -2672,10 +2692,7 @@ class Studentsapi extends CI_Controller {
 		$payment['council_sequence_label'] = '';
 		$payment['exam_sequence_label'] = '';
 		$payment['council_fee_last_date'] = '';
-		$payment['is_consultation_fee'] = (
-			(isset($payment['payment_plan']) && $payment['payment_plan'] === 'consulation fee')
-			|| (isset($payment['payment_comment']) && $payment['payment_comment'] === 'consulation fee')
-		);
+		$payment['is_consultation_fee'] = $this->_is_council_payment($payment);
 
 		if (!empty($payment['council_sequence_id'])) {
 			$seq = $this->db->get_where('council_sequence', array(
@@ -4220,6 +4237,30 @@ class Studentsapi extends CI_Controller {
 		));
 	}
 
+	private function _delete_application()
+	{
+		if (!isset($_FILES['delete_application'])) return null;
+		$file = $_FILES['delete_application'];
+		if ($file['error'] === UPLOAD_ERR_NO_FILE) return null;
+		if ($file['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])
+			|| $file['size'] > 5 * 1024 * 1024) {
+			$this->_json(array('success'=>false, 'message'=>'Upload a JPG or PNG up to 5 MB.'), 422);
+		}
+		$image = @getimagesize($file['tmp_name']);
+		$extensions = array(IMAGETYPE_JPEG=>'jpg', IMAGETYPE_PNG=>'png');
+		if (!$image || !isset($extensions[$image[2]])) {
+			$this->_json(array('success'=>false, 'message'=>'Invalid image. Choose a JPG or PNG.'), 422);
+		}
+		if (!$this->db->field_exists('delete_application', 'update_payment_requests')) {
+			$this->_json(array('success'=>false, 'message'=>'Delete application storage is not configured.'), 503);
+		}
+		$name = 'delete_' . bin2hex(openssl_random_pseudo_bytes(16)) . '.' . $extensions[$image[2]];
+		if (!move_uploaded_file($file['tmp_name'], FCPATH.'uploads/'.$name)) {
+			$this->_json(array('success'=>false, 'message'=>'Could not save application image.'), 500);
+		}
+		return $name;
+	}
+
 	public function payments_edit_update($student_id = 0, $payment_id = 0)
 	{
 		$this->_require_student_payment_edit();
@@ -4389,10 +4430,13 @@ class Studentsapi extends CI_Controller {
 			if (!$delete_check['allowed']) {
 				$this->_json(array('success' => false, 'message' => $delete_check['reason']), 422);
 			}
-			$this->_insert_update_payment_request($row, array(
-				'reason' => $reason,
-				'del' => 1,
-			));
+			$application = $this->_delete_application();
+			$request = array('reason' => $reason, 'del' => 1);
+			if ($application !== null) $request['delete_application'] = $application;
+			if (!$this->_insert_update_payment_request($row, $request)) {
+				if ($application !== null) unlink(FCPATH.'uploads/'.$application);
+				$this->_json(array('success'=>false, 'message'=>'Could not submit delete request.'), 500);
+			}
 			$this->_json(array('success' => true, 'message' => 'Delete request submitted'));
 		}
 
